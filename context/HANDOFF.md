@@ -1,0 +1,572 @@
+# HireATech Backend — Complete Handoff & Project Journal
+
+> **Read this first in a new chat.** It contains the full history, decisions,
+> requirements, implementation details, every test executed, and the current
+> state. Secrets are deliberately excluded — they live in `.env`.
+>
+> Session date: 2026-11-28 · Location:
+> `/home/sairash00/Desktop/HireATech_College_Project`
+
+---
+
+## 1. TL;DR — where we are
+
+| Item | State |
+|---|---|
+| Backend scope | **Complete** (no frontend in this repo) |
+| Endpoints | **47** across 6 modules + health/root |
+| Integration tests | **63/63 passing** (`npm run test:api`) |
+| Final smoke check | **51/51 passing** (routes, auth, tokens, guards, headers, DB objects) |
+| Database | PostgreSQL 16, database `hireatech`, schema + seed applied |
+| PostgreSQL service | Running and **enabled at boot** |
+| Docs | README, API, ERD, DBMS notes, this handoff — all grouped in `context/` |
+| Git | Folder is **not** a git repository yet |
+| Frontend | Out of scope — handled by another team member |
+| Known blockers | None |
+
+Demo accounts are in section 11.
+
+---
+
+## 2. What the user asked for (chronological)
+
+These were the actual requests, in order. Future sessions should respect them.
+
+1. **"Analyze the md file… we will start a new backend project… read the md for all the scope."**
+   → Read `HireATech_College_Project_Scope.md` and produce a full scope analysis
+   (roles, 12 tables, booking state machine, double-booking, timeout, modules).
+
+2. **Database: use PostgreSQL, not MySQL.**
+   - "leave whatever is written there… we use postgres"
+   - "we have it locally and leave room for remote postgres server"
+   → Do not edit the original scope doc to say Postgres; implement in Postgres.
+   - `.env` must support a remote Postgres (`DB_SSL` switch).
+
+3. **Auth: JWT for now.**
+   - "lets go with jwt for now we will discuss if we will need some upgrade"
+   → Stateless bearer tokens; logout is client-side.
+
+4. **Timeout: defer the 2-minute rule, use 2 hours for now.**
+   - "hard code a specific time like 2hr if not responded within it then just
+     remove the request… we will use… lazy check on access + cron sweep"
+   → Configurable `BOOKING_RESPONSE_TIMEOUT_MINUTES=120`, enforced by both a
+     cron sweep and a lazy check. The 2-minute scope value is a one-line change.
+
+5. **Scaffold the entire backend structure first.**
+   - "make the structure now we using express js and postgres sql… make the
+     structure all of it"
+   → Feature-module structure, config, middleware, utils, jobs, SQL, seed.
+
+6. **Full autonomy, section by section.**
+   - "you have full access do what shall come next… break it into sections and
+     complete each section at a time and what features are complete for now
+     first tell me that"
+   → Work in sections (Admin → Technician → Bookings/Reviews), report after each.
+
+7. **No frontend.**
+   - "we are not making the frontend just the backend… backend is in hand of
+     another member"
+   → Do not scaffold React. Documentation and handoff matter more.
+
+8. **Show the full folder structure.**
+   → Done; one empty leftover folder (`src/modules/users`) was removed.
+
+9. **Update all README/docs.**
+   → `context/README.md` rewritten; `context/API.md` expanded; stale `501`/scaffolded
+     references removed; links verified.
+
+10. **Rate the backend out of 100 (20 per topic).**
+    → Scores and critique are in section 9.
+
+11. **Record everything in this handoff file.**
+    → This document.
+
+---
+
+## 3. Decisions and deviations from the original scope
+
+| # | Scope said | We did | Reason |
+|---|---|---|---|
+| 1 | MySQL/MariaDB | **PostgreSQL 16** | User decision; supports partial indexes |
+| 2 | Session **or** JWT | **JWT** | User decision |
+| 3 | 2-minute technician timeout | **120 minutes**, configurable | User decision for demos |
+| 4 | Choose timeout mechanism | **Cron sweep + lazy check** | Reliability + fresh reads |
+| 5 | Delete categories/services | **Soft delete** (`is_active=false`) | Preserve booking history |
+| 6 | Prevent double booking | **Partial unique index** | DB-safe, race-proof |
+| 7 | Max 3 categories (backend and/or trigger) | **Backend logic** | Allowed by scope |
+| 8 | Admin suspend technician (optional) | **Implemented** | Time allowed |
+| 9 | Online payments | **Not implemented** | Out of scope |
+| 10 | Notifications | **Not implemented** | Out of scope |
+| 11 | React frontend | **Not built** | User: another member |
+
+Other implementation choices not dictated by the scope:
+
+- **CommonJS**, not ESM — simpler for a college codebase, no import-extension
+  issues.
+- **`express-validator`** for request validation.
+- **`bcryptjs`** (pure JS) instead of native `bcrypt`.
+- **`node-cron`** for the expiry sweep.
+- **`helmet`, `cors`, `morgan`** for baseline HTTP hygiene.
+- Numeric DB columns are returned as strings by `pg` (e.g. `"700.00"`) — kept
+  as-is for fidelity; clients should parse.
+
+---
+
+## 4. How the work was done (process)
+
+### Phase 0 — Analysis
+- Read the 327-line scope.
+- Mapped: 3 roles, 12 tables, 7-state booking machine, 6 backend modules,
+  DBMS concepts, definition of done.
+- Asked 4 blocking questions (DB, auth, timeout, whether to scaffold now).
+
+### Phase 1 — Scaffold
+- Created the folder layout:
+  `src/{config,middleware,modules,jobs,utils,routes}`, `database/`, `context/`,
+  `tests/`, `scripts/`.
+- Wrote `package.json`; installed:
+  `express@5`, `pg`, `bcryptjs`, `jsonwebtoken`, `dotenv`, `cors`, `helmet`,
+  `morgan`, `express-validator`, `node-cron`.
+- Wrote env/db config, utils, middleware, app, server, route mounts.
+- Wrote the full PostgreSQL schema and seed.
+- Wrote a Node-based `scripts/setup-db.js` so setup does not depend on `psql`
+  auth quirks.
+
+### Phase 2 — Database bring-up
+- PostgreSQL 16 was installed but the service was stopped and `sudo` required a
+  password. The user supplied it; the service was started and enabled at boot.
+- Set the `postgres` role password to match `.env`.
+- `npm run db:setup` created `hireatech`, applied schema, applied seed.
+
+### Phase 3 — Verification of the foundation
+- `GET /` and `GET /api/health` → healthy.
+- Seeded technician returned by search.
+- Admin login + `/auth/me` worked.
+- Role guard: customer hitting `/api/admin/users` → `403`.
+- Validation: bad registration → structured `422`.
+- **DB-level checks:** second insert for the same slot → SQLSTATE `23505`;
+  expired pending booking → swept to `expired`.
+
+### Phase 4 — Section A: Admin
+Built users, technician approval, category/service CRUD, booking oversight,
+stats. Wrote and ran 18 integration checks.
+**Bug found:** PostgreSQL `42P08` (`$2` used as both `varchar` and `text`) in
+technician approval. Fixed with explicit casts.
+
+### Phase 5 — Section B: Technician
+Built profile, max-3 categories, offerings/prices, weekly schedule, booking
+requests, accept/reject, start/complete, stats. 22 checks.
+**Gap found:** a suspended technician could still accept pending requests.
+Fixed by checking `approval_status = 'approved'` inside the respond transaction.
+
+### Phase 6 — Section C: Bookings + Reviews
+Built transactional booking creation (snapshots, schedule check, expiry),
+customer list/detail/cancel, review creation, public review list. 23 checks.
+Also verified snapshot immutability, slot release after cancellation, lazy expiry.
+
+### Phase 7 — Test permanence
+Moved the three ad-hoc scripts into `tests/`, made `API_BASE` configurable, and
+added `tests/run.js`, which starts the API on port 4100 and runs all suites.
+Added `npm run test:api`.
+
+### Phase 8 — Documentation
+- Rewrote `context/README.md` to final state.
+- Expanded `context/API.md` with every request body, rule and error code.
+- Added `context/ERD.md` (Mermaid).
+- Updated `context/DBMS_NOTES.md`.
+- Removed the unused `notImplemented` helper and the empty `src/modules/users`.
+
+### Phase 9 — Final audit
+- Confirmed no stubs/`501` remain.
+- Re-ran the full suite: **63/63**.
+- Verified the DB is back to seed state.
+- Enabled PostgreSQL at boot.
+
+---
+
+## 5. What was built (inventory)
+
+### 5.1 Modules and endpoints (47 total)
+
+| Mount | Module | Auth | Count | Key capabilities |
+|---|---|---|---|---|
+| `/api` | health/root | public | 2 | health with DB check |
+| `/api/auth` | auth | public + JWT | 6 | register customer/technician, login, logout, me, edit me |
+| `/api/catalog` | catalog | public | 5 | areas, categories, services, technician search/detail |
+| `/api/admin` | admin | admin | 15 | users, approvals, category/service CRUD, bookings, stats |
+| `/api/technician` | technicians | technician | 13 | profile, categories, offerings, schedule, requests, stats |
+| `/api/bookings` | bookings | customer | 5 | create, list, detail, cancel, review |
+| `/api/reviews` | reviews | public | 1 | paginated reviews + average |
+
+### 5.2 Source files
+
+```
+src/
+  app.js, server.js
+  config/       env.js, db.js
+  middleware/   auth.js, authorize.js, validate.js, errorHandler.js, notFound.js
+  modules/
+    auth/       routes, controller, service, validation
+    catalog/    routes, controller, service
+    admin/      routes, controller, service, validation
+    technicians/routes, controller, service, validation
+    bookings/   routes, controller, service, validation, booking.expiry.service
+    reviews/    routes, controller, service
+  jobs/         bookingExpiry.job.js
+  routes/       index.js
+  utils/        asyncHandler.js, httpError.js, jwt.js, pagination.js, password.js
+```
+
+### 5.3 Data layer
+
+```
+database/
+  create_database.sql
+  schema.sql     # 12 tables, constraints, indexes, view, trigger
+  seed.sql       # 10 areas, 6 categories, 31 services, 3 users, 5 offerings, 18 schedule rows
+scripts/
+  setup-db.js    # npm run db:setup
+```
+
+### 5.4 Documentation
+
+```
+README.md               # short pointer to context/
+context/
+  README.md             # main project README
+  HANDOFF.md            # this file
+  API.md                # endpoint contract
+  ERD.md                # ER diagram
+  DBMS_NOTES.md         # viva notes
+```
+
+### 5.5 Architecture / conventions
+
+- Feature-based modules, each with `routes → controller → service → SQL`.
+- Controllers are thin; services own business rules and SQL.
+- Validation lives beside the module; `validate` middleware converts errors to 422.
+- All SQL is **parameterized**; no string concatenation of user input.
+- Multi-table writes use `withTransaction()`.
+- Auth middleware re-reads the user row so suspensions take effect immediately.
+- Ownership checks are in services, role checks in route mounts.
+- Soft deletes for catalog rows referenced by history.
+- Errors are normalized by `errorHandler` (maps PG `23505/23503/23514/23502`).
+
+---
+
+## 6. Database design summary
+
+12 tables: `areas`, `users`, `technician_profiles`, `categories`, `services`,
+`technician_categories`, `technician_services`, `technician_schedules`,
+`bookings`, `reviews`, `platform_settings`, `booking_status_history`.
+
+Key points:
+
+- `users` holds all roles; `technician_profiles` is a 1:1 extension.
+- `technician_categories` and `technician_services` are M:N junctions; the latter
+  carries `price`.
+- `bookings` stores `service_price_snapshot`, `visit_charge_snapshot`,
+  `estimated_total`, `expires_at`, and lifecycle timestamps.
+- **Partial unique index** is the concurrency guard:
+  ```sql
+  CREATE UNIQUE INDEX uq_bookings_active_slot
+    ON bookings (technician_id, booking_date, slot)
+    WHERE status IN ('pending', 'accepted', 'in_progress');
+  ```
+- `reviews.booking_id` is UNIQUE (one review per booking).
+- `booking_status_history` is the audit trail.
+- `platform_settings` stores the timeout in minutes.
+- `v_technician_ratings` view aggregates rating per technician.
+- `set_updated_at()` trigger keeps `updated_at` accurate.
+
+State machine:
+
+```
+pending ──accept──> accepted ──start──> in_progress ──complete──> completed
+   │                    │
+   ├─reject──> rejected  └─cancel──> cancelled
+   ├─cancel──> cancelled
+   └─timeout─> expired
+```
+
+---
+
+## 7. Complete test inventory
+
+### 7.1 Foundation checks (manual, before sections)
+
+| Check | Result |
+|---|---|
+| `GET /api/health` with DB | `200` connected |
+| `GET /api/health` without DB | `503` (verified earlier) |
+| Seeded technician in search | PASS |
+| Admin login + `/auth/me` | PASS |
+| Customer hitting admin route | `403` PASS |
+| Invalid registration payload | `422` with field details PASS |
+| Duplicate slot insert (direct SQL) | SQLSTATE `23505` PASS |
+| Expiry sweep on past `expires_at` | status `expired` PASS |
+
+### 7.2 `tests/admin.test.js` — 18/18 PASS
+
+1. admin login
+2. admin stats
+3. technician register
+4. pending technician in approval queue
+5. pending technician hidden from public search
+6. approve technician
+7. approved technician visible in public search
+8. create category
+9. create service
+10. update service
+11. soft-delete category
+12. deactivated category hidden from public catalog
+13. list users by role
+14. admin cannot suspend self
+15. cancel requires reason
+16. admin cancels booking
+17. cancellation audited in history
+18. cannot cancel twice
+
+### 7.3 `tests/technician.test.js` — 22/22 PASS
+
+1. technician login
+2. get own profile
+3. update bio + visit charge
+4. select 3 categories
+5. reject 4 categories
+6. reject unknown category
+7. add offered service
+8. add service within selected category
+9. update offered price
+10. deactivate offering
+11. replace weekly schedule
+12. reject invalid slot
+13. reject duplicate schedule entry
+14. list incoming requests
+15. accept request
+16. cannot answer twice
+17. start job
+18. complete job
+19. status history recorded
+20. technician stats
+21. expired request cannot be accepted
+22. expired request marked expired
+
+### 7.4 `tests/bookings.test.js` — 23/23 PASS
+
+1. seed offering available
+2. technician blocked from customer bookings
+3. create booking
+4. estimate = service + visit
+5. new booking is pending
+6. double booking rejected with 409
+7. price snapshot unchanged after price edit
+8. unavailable slot rejected
+9. past date rejected
+10. unknown offering rejected
+11. list own bookings
+12. booking detail includes history
+13. cancel pending booking
+14. cannot cancel twice
+15. cancelled booking frees the slot
+16. cannot review a pending booking
+17. job completed
+18. review completed booking
+19. one review per booking
+20. rating must be 1-5
+21. public reviews list with average
+22. completed booking cannot be cancelled
+23. lazy expiry on booking detail
+
+### 7.5 How tests run
+
+```bash
+npm run test:api
+```
+
+- `tests/run.js` spawns `src/server.js` on port **4100** (separate from dev 4000).
+- Sets `BOOKING_EXPIRY_CRON` far in the future to avoid interference.
+- Passes `API_BASE` to each suite.
+- Suites create their own rows and clean them up; the seeded technician (id 2)
+  and customer (id 3) are reused and restored.
+- Final line: `ALL TESTS PASSED`.
+
+### 7.6 Final end-to-end smoke — 51/51 PASS
+
+Run manually against `npm start` on port 4000, in addition to the suites.
+
+**Infrastructure / DB (7)**
+1. health 200 + database connected
+2. root API banner
+3. direct `SELECT 1`
+4. exactly 12 base tables
+5. `v_technician_ratings` view exists
+6. `uq_bookings_active_slot` partial index exists
+7. `trg_bookings_updated_at` trigger exists
+
+**Public routes (7)**
+8. `GET /catalog/areas`
+9. `GET /catalog/categories`
+10. `GET /catalog/categories/1/services`
+11. `GET /catalog/technicians`
+12. `GET /catalog/technicians/2`
+13. `GET /reviews/technician/2`
+14. unknown route → 404
+
+**Auth and tokens (12)**
+15. login admin
+16. login technician
+17. login customer
+18. JWT has 3 parts
+19. JWT verifies with the server secret
+20. wrong password → 401
+21. invalid email → 422
+22. duplicate email registration → 409
+23. protected route without token → 401
+24. tampered token → 401
+25. expired token → 401
+26. `/auth/me` returns the correct role for all three
+
+**Role guards (7)**
+27. admin → technician area → 403
+28. admin → customer area → 403
+29. technician → admin area → 403
+30. technician → customer area → 403
+31. customer → admin area → 403
+32. customer → technician area → 403
+33. customer → admin stats → 403
+
+**Authorized route access (12)**
+34–39. admin: users, technicians, categories, services, bookings, stats
+40–44. technician: profile, services, schedule, bookings, stats
+45. customer: bookings
+
+**Validation (3)**
+46. booking body → 422
+47. approval status → 422
+48. user status → 422
+
+**Headers (2)**
+49. CORS allow-origin matches configured origin
+50. helmet `X-Content-Type-Options: nosniff`
+
+**Expiry engine (1)**
+51. pending booking past `expires_at` swept to `expired`
+
+After the run: no `500`s in the server log, and the DB returned to
+`users=3, bookings=0, reviews=0`.
+
+---
+
+## 8. Bugs found and fixed (do not reintroduce)
+
+| Bug | Symptom | Fix |
+|---|---|---|
+| PG parameter type conflict | `42P08 inconsistent types deduced for parameter $2` on approval | Explicit `$2::varchar` in both places |
+| Suspended technician could accept | Existing pending request still answerable | Check `approval_status = 'approved'` in the respond transaction |
+| Test cleanup FK failure | `services_category_id_fkey` on deleting a category | Delete services before the category in cleanup |
+| Wrong audit table usage | Technician decision written into `booking_status_history` | Removed; that table is booking-only |
+| Stale server after edits | Tests hit old code | Restart the API process after code changes (`node --watch` in dev) |
+
+---
+
+## 9. Ratings given (20 per topic)
+
+| Topic | Score | Why |
+|---|---|---|
+| Modules | 16/20 | Clean boundaries; `admin.service.js` too large; some duplicated SQL |
+| Database | 17/20 | Strong constraints + partial index; no migrations, seed not idempotent |
+| Utilities | 15/20 | Correct but thin: no logger, response helper, date helper |
+| Middlewares | 16/20 | Auth/roles/validation/errors solid; no rate limiting or request IDs |
+| Written code | 16/20 | Consistent, parameterized, readable; magic strings and repetition |
+| **Total** | **80/100** | College-grade: ~88–90. Production-grade: ~75–80 |
+
+Improvements that would push toward 90:
+
+1. Split `admin.service.js`; extract shared technician-detail SQL.
+2. Add `src/constants/` for roles, statuses, slots, days.
+3. Add numbered migrations and idempotent seeding.
+4. Add rate limiting, request IDs, structured logging.
+5. Add `totalPages` to pagination; normalize numerics.
+6. Add unit tests for pure helpers alongside integration tests.
+
+---
+
+## 10. Current database state (verified after tests)
+
+```
+users                 3
+bookings              0
+reviews               0
+categories            6
+services             31
+technician_services   5
+technician_schedules 18
+```
+
+The test suites cleaned up after themselves; the database is in seed state.
+
+---
+
+## 11. Demo accounts and commands
+
+| Role | Email | Password |
+|---|---|---|
+| Admin | admin@hireatech.local | Admin@123 |
+| Technician | tech@hireatech.local | Tech@123 |
+| Customer | customer@hireatech.local | Customer@123 |
+
+```bash
+npm install        # fresh machine only
+npm run db:setup   # DESTRUCTIVE: drops/recreates tables, applies seed
+npm run dev        # API on :4000
+npm run test:api   # suites on :4100
+```
+
+Health: `GET http://localhost:4000/api/health`
+
+`.env` keys: `PORT`, `CORS_ORIGIN`, `DB_*`, `DB_SSL`, `JWT_SECRET`,
+`JWT_EXPIRES_IN`, `BOOKING_RESPONSE_TIMEOUT_MINUTES`, `BOOKING_EXPIRY_CRON`.
+Secrets are **not** recorded here.
+
+---
+
+## 12. Known limitations / next steps
+
+- No migration tool — `schema.sql` is drop-and-recreate.
+- `seed.sql` is not idempotent; use `npm run db:reset`.
+- No rate limiting on login/register.
+- No refresh tokens or token denylist (logout is client-side).
+- Slots are date + label with no timezone conversion; fine for one city.
+- Numeric columns come back as strings from `pg`.
+- Tests are integration-only and depend on seed ids 2 and 3.
+- `admin.service.js` is large; constants are repeated.
+- Folder is not under git.
+
+Nothing here blocks the college deliverable.
+
+---
+
+## 13. Instructions for the next chat
+
+1. Read this file, `README.md`, and `API.md` (all in `context/`) before changing code.
+2. Do **not** scaffold a frontend.
+3. Run `npm run test:api` before and after any change.
+4. Keep SQL parameterized and keep the partial unique index.
+5. If changing the timeout, update `.env` only — the code reads it.
+6. If adding tables, update `schema.sql`, `context/ERD.md`, and seed together.
+7. Never paste `.env` contents or system passwords into chat or commits.
+
+---
+
+## 14. Documentation changelog
+
+| File | State |
+|---|---|
+| `context/README.md` | Rewritten for final backend; setup, env, scripts, structure, API map, decisions, troubleshooting, handoff |
+| `context/API.md` | Full contract with bodies, rules, error codes, pagination, no `501` |
+| `context/ERD.md` | Added Mermaid ERD + cardinalities + design notes |
+| `context/DBMS_NOTES.md` | Viva notes: normalization, transactions, locking, indexes, view |
+| `context/HANDOFF.md` | This document |
+| `context/` | All project docs grouped here (README, HANDOFF, API, ERD, DBMS notes) |
+| `HireATech_College_Project_Scope.md` | Original requirement, untouched |

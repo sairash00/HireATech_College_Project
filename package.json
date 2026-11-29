@@ -1,0 +1,32 @@
+{
+  "name": "hireatech-backend",
+  "version": "0.1.0",
+  "description": "HireATech college project backend - Express + PostgreSQL",
+  "main": "src/server.js",
+  "private": true,
+  "scripts": {
+    "dev": "node --watch src/server.js",
+    "start": "node src/server.js",
+    "test:api": "node tests/run.js",
+    "db:setup": "node scripts/setup-db.js",
+    "db:create": "psql -U postgres -f database/create_database.sql",
+    "db:schema": "psql -U postgres -d hireatech -f database/schema.sql",
+    "db:seed": "psql -U postgres -d hireatech -f database/seed.sql",
+    "db:reset": "psql -U postgres -d hireatech -f database/schema.sql && psql -U postgres -d hireatech -f database/seed.sql"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "bcryptjs": "^3.0.3",
+    "cors": "^2.8.6",
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0",
+    "express-validator": "^7.3.2",
+    "helmet": "^8.3.0",
+    "jsonwebtoken": "^9.0.3",
+    "morgan": "^1.12.1",
+    "node-cron": "^4.6.0",
+    "pg": "^8.23.1"
+  }
+}

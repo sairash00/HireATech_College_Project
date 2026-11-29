@@ -1,0 +1,521 @@
+# HireATech API Contract
+
+Base path: `/api` · Content type: `application/json`
+
+## Conventions
+
+Success:
+
+```json
+{ "success": true, "data": { ... } }
+```
+
+Error:
+
+```json
+{
+  "success": false,
+  "error": {
+    "message": "Validation failed",
+    "details": [{ "field": "email", "message": "A valid email is required" }]
+  }
+}
+```
+
+Authentication: `Authorization: Bearer <jwt>`.
+
+| Code | Meaning |
+|---|---|
+| `200` | OK |
+| `201` | Created |
+| `400` | Bad request / business rule / foreign key |
+| `401` | Missing, invalid or expired token |
+| `403` | Wrong role, inactive/suspended account, or suspended technician |
+| `404` | Resource not found (or not owned by the caller) |
+| `409` | Conflict (duplicate email, duplicate review, slot already booked) |
+| `422` | Validation failed |
+| `500` | Unexpected server error |
+| `503` | Database unavailable (health check only) |
+
+Paginated responses (`GET` lists):
+
+```json
+{
+  "success": true,
+  "data": {
+    "items": [],
+    "page": 1,
+    "limit": 20,
+    "total": 0
+  }
+}
+```
+
+`page` defaults to 1, `limit` to 20, maximum 100.
+
+---
+
+## Health
+
+### GET /health
+`200` → `{ "status": "ok", "database": "connected" }`
+`503` if PostgreSQL is unreachable.
+
+---
+
+## Auth
+
+### POST /auth/register/customer
+
+```json
+{
+  "full_name": "Sita Sharma",
+  "email": "sita@example.com",
+  "phone": "9800000000",
+  "password": "secret123",
+  "area_id": 1
+}
+```
+
+| Field | Rules |
+|---|---|
+| `full_name` | required, 2–120 chars |
+| `email` | required, valid email, unique |
+| `phone` | optional, 7–20 chars, unique |
+| `password` | required, min 8 chars |
+| `area_id` | optional, must exist in `areas` |
+
+`201` → created user (role `customer`, status `active`). `409` if email exists.
+
+### POST /auth/register/technician
+
+Same body plus optional `bio` (max 1000 chars).
+
+Creates the user **and** `technician_profiles` row with
+`approval_status = 'pending'` in one transaction. The technician does not appear
+in public search until an admin approves them.
+
+### POST /auth/login
+
+```json
+{ "email": "customer@hireatech.local", "password": "Customer@123" }
+```
+
+`200`:
+
+```json
+{
+  "success": true,
+  "data": {
+    "token": "eyJ...",
+    "user": {
+      "user_id": 3,
+      "full_name": "Sita Sharma",
+      "email": "customer@hireatech.local",
+      "phone": "9800000003",
+      "role": "customer",
+      "area_id": 1,
+      "account_status": "active",
+      "technician_profile": null
+    }
+  }
+}
+```
+
+Technicians receive `technician_profile: { "approval_status": "pending|approved|rejected|suspended" }`.
+`401` for unknown email or wrong password. `403` if the account is suspended.
+
+### POST /auth/logout
+
+Requires JWT. JWTs are stateless, so this only confirms the contract; the client
+must discard the token. `200`.
+
+### GET /auth/me
+
+Requires JWT. Returns account fields, `area_name`, and technician fields
+(`bio`, `visit_charge`, `approval_status`) when applicable.
+
+### PATCH /auth/me
+
+```json
+{ "full_name": "New Name", "phone": "9811111111", "area_id": 2 }
+```
+
+All fields optional; omitted fields are unchanged. `role` and `account_status`
+are never client-editable.
+
+---
+
+## Catalog (public)
+
+### GET /catalog/areas
+
+Active localities: `area_id`, `area_name`.
+
+### GET /catalog/categories
+
+Active categories with `service_count`.
+
+### GET /catalog/categories/:categoryId/services
+
+Active predefined services for a category. `404` if the category is missing or
+inactive.
+
+### GET /catalog/technicians
+
+Only **approved** technicians with **active** accounts are returned.
+
+| Query param | Meaning |
+|---|---|
+| `q` | keyword over technician name, service name, category name (case-insensitive) |
+| `category_id` | technician selected this category |
+| `service_id` | technician offers this service |
+| `area_id` | technician's area |
+| `min_price` / `max_price` | offered service price range |
+| `page` / `limit` | pagination |
+
+Item fields: `technician_id`, `full_name`, `area_id`, `area_name`, `bio`,
+`visit_charge`, `average_rating`, `review_count`.
+
+Sorted by average rating (nulls last), then name.
+
+### GET /catalog/technicians/:technicianId
+
+Approved technician only (`404` otherwise). Adds:
+
+- `categories` — selected categories
+- `services` — active offerings with `price`
+- `schedule` — weekly grid
+- `average_rating`, `review_count`
+
+---
+
+## Admin (JWT + role `admin`)
+
+### GET /admin/users
+
+Filters: `role` (`customer|technician|admin`), `status`
+(`active|suspended|deactivated`), `q` (name/email/phone), `page`, `limit`.
+
+Includes `area_name` and technician `approval_status`.
+
+### PATCH /admin/users/:userId/status
+
+```json
+{ "status": "suspended" }
+```
+
+Allowed: `active`, `suspended`, `deactivated`. An admin cannot change their own
+status (`400`). Suspended users immediately lose access (auth re-checks the DB).
+
+### GET /admin/technicians
+
+Filters: `approval_status` (`pending|approved|rejected|suspended`), `q`,
+`page`, `limit`.
+
+Pending technicians are listed first. Each row includes `service_count` and
+`completed_jobs`.
+
+### PATCH /admin/technicians/:technicianId/approval
+
+```json
+{ "status": "approved" }
+```
+
+Allowed: `approved`, `rejected`, `suspended`. Records `approved_by`; sets
+`approved_at` only on approval. Approving makes the technician visible in search.
+
+### GET /admin/categories
+
+All categories, including inactive, with `service_count` and
+`active_service_count`.
+
+### POST /admin/categories
+
+```json
+{ "category_name": "Plumbing", "description": "Pipes and water fittings" }
+```
+
+`409` if the name already exists.
+
+### PATCH /admin/categories/:categoryId
+
+```json
+{ "category_name": "Plumbing & Water", "description": "...", "is_active": true }
+```
+
+All fields optional.
+
+### DELETE /admin/categories/:categoryId
+
+Soft delete: sets `is_active = false` and deactivates all its services.
+Historical bookings keep their references. Returns `{ category_id, is_active: false }`.
+
+### GET /admin/services
+
+Optional `category_id` filter. Returns active and inactive services.
+
+### POST /admin/services
+
+```json
+{ "category_id": 1, "service_name": "Leaking Tap Repair", "description": "..." }
+```
+
+`400` if the category is missing or inactive. `409` on duplicate
+`(category_id, service_name)`.
+
+### PATCH /admin/services/:serviceId
+
+```json
+{ "service_name": "Tap Repair", "description": "...", "is_active": true }
+```
+
+All fields optional.
+
+### DELETE /admin/services/:serviceId
+
+Soft delete (`is_active = false`).
+
+### GET /admin/bookings
+
+Filters: `status`, `technician_id`, `customer_id`, `from`, `to` (dates),
+`page`, `limit`.
+
+Rows include customer/technician names, service, category, totals and timestamps.
+
+### PATCH /admin/bookings/:bookingId/cancel
+
+```json
+{ "reason": "Customer requested cancellation by phone" }
+```
+
+`reason` is required (3–500 chars). Only `pending`, `accepted` or `in_progress`
+bookings can be cancelled. Uses row locking, sets `cancelled_at`, and writes a
+`booking_status_history` row with the admin id and reason.
+
+### GET /admin/stats
+
+```json
+{
+  "users_by_role": { "customer": 1, "technician": 1, "admin": 1 },
+  "technicians_by_status": { "approved": 1 },
+  "bookings_by_status": {},
+  "reviews": { "review_count": 0, "average_rating": 0 },
+  "completed": { "completed_jobs": 0, "completed_value": "0.00" }
+}
+```
+
+---
+
+## Technician (JWT + role `technician`)
+
+### GET /technician/profile
+
+Own profile regardless of approval status, including categories, all offerings
+(active and inactive), schedule, rating and review count.
+
+### PATCH /technician/profile
+
+```json
+{ "bio": "8 years of experience", "visit_charge": 250 }
+```
+
+Both optional. `visit_charge >= 0`. Name/phone/area are edited through
+`PATCH /auth/me`.
+
+### PUT /technician/categories
+
+```json
+{ "category_ids": [1, 2] }
+```
+
+- Maximum **3** categories (`422` beyond that).
+- All ids must exist and be active (`400`).
+- Replaces the current selection in a transaction.
+- Offerings outside the new selection are deactivated, not deleted.
+
+### GET /technician/services
+
+All own offerings, including inactive, with category and service names.
+
+### POST /technician/services
+
+```json
+{ "service_id": 4, "price": 1200 }
+```
+
+- The service must be active and belong to one of the technician's selected
+  categories (`400` otherwise) — technicians cannot invent service names.
+- Re-adding an existing offering updates its price and reactivates it.
+
+### PATCH /technician/services/:technicianServiceId
+
+```json
+{ "price": 1100, "is_active": true }
+```
+
+Ownership enforced (`404` if not theirs).
+
+### DELETE /technician/services/:technicianServiceId
+
+Soft delete (`is_active = false`).
+
+### GET /technician/schedule
+
+Weekly grid: `schedule_id`, `day_of_week` (1 = Monday … 7 = Sunday), `slot`,
+`is_available`.
+
+### PUT /technician/schedule
+
+Replaces the entire grid:
+
+```json
+{
+  "schedule": [
+    { "day_of_week": 1, "slot": "morning", "is_available": true },
+    { "day_of_week": 1, "slot": "noon", "is_available": false },
+    { "day_of_week": 2, "slot": "evening", "is_available": true }
+  ]
+}
+```
+
+Slots: `morning`, `noon`, `evening`, `night`. Duplicate day/slot entries are
+rejected (`400`); invalid slots or days fail validation (`422`).
+
+### GET /technician/bookings
+
+Filters: `status`, `page`, `limit`. Includes customer name/phone, service,
+category, snapshots, totals, timestamps, and `review_id` when reviewed.
+
+### PATCH /technician/bookings/:bookingId/respond
+
+```json
+{ "action": "accept" }
+```
+
+`action`: `accept` or `reject`. Only `pending` requests can be answered, and the
+technician's profile must be `approved`. Uses `FOR UPDATE` so the customer cannot
+cancel at the same instant.
+
+- `200` → booking now `accepted` / `rejected`
+- `400` → already answered or wrong status
+- `403` → technician account not approved
+- `409` → the response window had already expired (booking is marked `expired`)
+
+### PATCH /technician/bookings/:bookingId/status
+
+```json
+{ "action": "start" }
+```
+
+`start`: `accepted → in_progress` (sets `started_at`).
+`complete`: `in_progress → completed` (sets `completed_at`).
+
+Any other source status returns `400`. Both transitions write history.
+
+### GET /technician/stats
+
+```json
+{
+  "pending_requests": 0,
+  "active_jobs": 0,
+  "completed_jobs": 0,
+  "review_count": 0,
+  "average_rating": null
+}
+```
+
+---
+
+## Bookings (JWT + role `customer`)
+
+### POST /bookings
+
+```json
+{
+  "technician_service_id": 5,
+  "booking_date": "2026-12-01",
+  "slot": "morning",
+  "customer_note": "Please bring a ladder"
+}
+```
+
+Validation and rules:
+
+- `booking_date` must be `YYYY-MM-DD` and not in the past (`400`).
+- `slot` must be `morning|noon|evening|night`.
+- The offering must exist, be active, and belong to an approved, active technician.
+- The technician must have an available schedule entry for that ISO weekday + slot
+  (`400` otherwise).
+- `service_price_snapshot` and `visit_charge_snapshot` are captured at creation;
+  `estimated_total = service + visit`.
+- `expires_at` = now + configured response timeout.
+- Runs in a transaction; the partial unique index rejects a second live booking
+  for the same technician/date/slot with `409`.
+- Writes a `pending` row to `booking_status_history`.
+
+`201` → full booking detail.
+
+### GET /bookings
+
+Own bookings, newest first. Filters: `status`, `page`, `limit`. Runs an expiry
+sweep first so results are never stale.
+
+### GET /bookings/:bookingId
+
+Own booking only (`404` otherwise). Applies lazy expiry, and includes a
+`history` array (`old_status`, `new_status`, `reason`, `changed_at`).
+
+### PATCH /bookings/:bookingId/cancel
+
+```json
+{ "reason": "Plans changed" }
+```
+
+`reason` optional (3–500 chars when provided).
+
+- Allowed only while `pending` or `accepted`; `400` for `in_progress`,
+  `completed`, `cancelled`, `rejected`, `expired`.
+- Sets `cancelled_at`, `cancellation_reason`, writes history, and frees the slot.
+- Expired pending bookings are expired first, then rejected.
+
+### POST /bookings/:bookingId/review
+
+```json
+{ "rating": 5, "comment": "Fast and professional" }
+```
+
+- Booking must belong to the customer and be `completed` (`400` otherwise).
+- `rating` integer 1–5 (`422` otherwise); `comment` optional, max 2000.
+- One review per booking (`409` on duplicate).
+- Reviews are immutable: no edit/delete endpoints.
+
+`201` → `review_id`, `booking_id`, `rating`, `comment`, `created_at`.
+
+---
+
+## Reviews (public)
+
+### GET /reviews/technician/:technicianId
+
+Paginated (`page`, `limit`) list of reviews, newest first:
+
+```json
+{
+  "items": [
+    {
+      "review_id": 1,
+      "rating": 5,
+      "comment": "Fast and professional",
+      "created_at": "2026-11-28T...",
+      "customer_name": "Sita Sharma",
+      "service_name": "Leaking Tap Repair"
+    }
+  ],
+  "page": 1,
+  "limit": 20,
+  "total": 1,
+  "average_rating": 5,
+  "review_count": 1
+}
+```

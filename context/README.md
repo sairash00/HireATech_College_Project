@@ -1,0 +1,355 @@
+# HireATech — Backend (College Prototype)
+
+Express 5 + PostgreSQL backend for the HireATech home-services marketplace
+(Birtamod, Jhapa). Scope source:
+[`HireATech_College_Project_Scope.md`](../HireATech_College_Project_Scope.md).
+
+> **Status: backend complete.** 47 endpoints across 6 modules, 63/63 integration
+> checks passing. Frontend is intentionally out of scope for this repository.
+>
+> College prototype only: no payments, no chat, no maps, no native app.
+
+---
+
+## Feature checklist
+
+| Area | Delivered |
+|---|---|
+| Auth | customer signup, technician signup, login, JWT session, `me`, edit own account, logout contract |
+| Roles | `customer`, `technician`, `admin` guards on every protected route |
+| Admin | user status management, technician approve/reject/suspend, category CRUD, service CRUD, booking oversight, audited cancellation, dashboard stats |
+| Catalog | areas, categories, services, keyword search, category/service/area/price filters, pagination, public technician profile |
+| Technician | profile + visit charge, up to 3 categories, offerings/prices, weekly schedule, incoming requests, accept/reject, start/complete, stats |
+| Customer | booking creation, own booking list/detail, cancel rules, review completed bookings |
+| Reviews | one per completed booking, 1–5 rating, public list with average |
+| Database | 12 tables, constraints, indexes, trigger, view, audit history, seed data |
+| Booking safety | DB-enforced double-booking prevention, price snapshots, configurable expiry + cron sweep + lazy expiry |
+
+---
+
+## Stack
+
+| Layer | Choice |
+|---|---|
+| Runtime | Node.js 20+ (tested on 24) |
+| Framework | Express 5 |
+| Database | PostgreSQL 16 (local; SSL switch for remote) |
+| DB access | `pg` with **parameterized raw SQL** — no ORM |
+| Auth | JWT bearer tokens + bcrypt password hashes |
+| Validation | `express-validator` |
+| Background work | `node-cron` expiry sweep |
+
+---
+
+## Quick start
+
+**Prerequisites:** Node.js 20+, PostgreSQL 16 running locally.
+
+```bash
+# 1. Install dependencies
+npm install
+
+# 2. Configure environment
+cp .env.example .env
+# edit .env: set DB_PASSWORD and a long JWT_SECRET
+
+# 3. Create database, tables and seed data (one command)
+npm run db:setup
+
+# 4. Run
+npm run dev            # http://localhost:4000
+```
+
+Health check: `GET http://localhost:4000/api/health`
+
+If PostgreSQL is installed but stopped:
+
+```bash
+sudo service postgresql start
+```
+
+### Demo accounts (from seed)
+
+| Role | Email | Password |
+|---|---|---|
+| Admin | admin@hireatech.local | Admin@123 |
+| Technician | tech@hireatech.local | Tech@123 |
+| Customer | customer@hireatech.local | Customer@123 |
+
+Seed also includes 10 Birtamod areas, 6 categories, 31 predefined services, and
+one approved technician with 5 offerings and a Mon–Sat schedule.
+
+---
+
+## Environment variables
+
+| Key | Default | Purpose |
+|---|---|---|
+| `NODE_ENV` | `development` | environment mode |
+| `PORT` | `4000` | API port |
+| `CORS_ORIGIN` | `http://localhost:5173` | allowed frontend origin(s), comma-separated |
+| `DB_HOST` | `localhost` | PostgreSQL host |
+| `DB_PORT` | `5432` | PostgreSQL port |
+| `DB_USER` | `postgres` | database user |
+| `DB_PASSWORD` | `postgres` | database password |
+| `DB_NAME` | `hireatech` | database name |
+| `DB_SSL` | `false` | `true` for a remote/managed Postgres |
+| `JWT_SECRET` | – | **required**, long random string |
+| `JWT_EXPIRES_IN` | `1d` | token lifetime |
+| `BOOKING_RESPONSE_TIMEOUT_MINUTES` | `120` | technician response window |
+| `BOOKING_EXPIRY_CRON` | `*/30 * * * * *` | sweep interval |
+
+---
+
+## Scripts
+
+| Command | What it does |
+|---|---|
+| `npm run dev` | start with auto-reload (`node --watch`) |
+| `npm start` | start normally |
+| `npm run db:setup` | create DB (if missing) + run schema + seed using `.env` credentials |
+| `npm run db:schema` | apply `database/schema.sql` via `psql` |
+| `npm run db:seed` | apply `database/seed.sql` via `psql` |
+| `npm run db:reset` | re-run schema + seed (drops all app tables) |
+| `npm run test:api` | start API on :4100 and run all integration suites |
+
+> `schema.sql` and `db:reset` drop and recreate all application tables. Use them
+> in development only.
+
+---
+
+## Project structure
+
+```
+HireATech_College_Project/
+├── package.json
+├── .env / .env.example
+├── README.md                   # short pointer to context/
+├── HireATech_College_Project_Scope.md
+│
+├── context/                    # all project docs, kept together
+│   ├── README.md               # main project README
+│   ├── HANDOFF.md              # full project journal / handoff
+│   ├── API.md                  # full endpoint contract
+│   ├── ERD.md                  # Mermaid ER diagram + cardinalities
+│   └── DBMS_NOTES.md           # viva notes: normalization, transactions, locking
+│
+├── database/
+│   ├── create_database.sql
+│   ├── schema.sql              # 12 tables, constraints, indexes, view, trigger
+│   └── seed.sql                # areas, catalog, settings, demo users
+│
+├── scripts/
+│   └── setup-db.js             # npm run db:setup
+│
+├── src/
+│   ├── app.js                  # Express wiring (helmet, cors, json, routes)
+│   ├── server.js               # startup, cron, graceful shutdown
+│   │
+│   ├── config/
+│   │   ├── env.js              # env parsing + validation
+│   │   └── db.js               # pg Pool, query(), withTransaction()
+│   │
+│   ├── middleware/
+│   │   ├── auth.js             # Bearer JWT -> req.user (DB status re-check)
+│   │   ├── authorize.js        # role guard
+│   │   ├── validate.js         # express-validator -> 422
+│   │   ├── errorHandler.js     # HttpError + PostgreSQL error mapping
+│   │   └── notFound.js
+│   │
+│   ├── modules/
+│   │   ├── auth/               # routes / controller / service / validation
+│   │   ├── catalog/            # areas, categories, services, technician search
+│   │   ├── admin/              # users, approvals, catalog CRUD, bookings, stats
+│   │   ├── technicians/        # profile, offering, schedule, requests
+│   │   ├── bookings/           # customer bookings + expiry service
+│   │   └── reviews/            # public review list
+│   │
+│   ├── jobs/
+│   │   └── bookingExpiry.job.js
+│   │
+│   ├── routes/
+│   │   └── index.js            # mounts all modules under /api
+│   │
+│   └── utils/
+│       ├── asyncHandler.js
+│       ├── httpError.js
+│       ├── jwt.js
+│       ├── pagination.js
+│       └── password.js
+│
+└── tests/
+    ├── run.js                  # starts API on :4100, runs all suites
+    ├── admin.test.js           # 18 checks
+    ├── technician.test.js      # 22 checks
+    └── bookings.test.js        # 23 checks
+```
+
+Each module follows the same layer flow:
+
+```
+routes.js → controller.js → service.js → config/db.js (raw SQL)
+                 ↑
+           validation.js
+```
+
+---
+
+## API overview
+
+Full contract with request bodies and responses: [`API.md`](./API.md).
+
+| Mount | Module | Auth | Endpoints |
+|---|---|---|---|
+| `/api` | health + root | public | 2 |
+| `/api/auth` | auth | public + JWT | 6 |
+| `/api/catalog` | catalog | public | 5 |
+| `/api/admin` | admin | JWT + admin | 15 |
+| `/api/technician` | technician | JWT + technician | 13 |
+| `/api/bookings` | bookings | JWT + customer | 5 |
+| `/api/reviews` | reviews | public | 1 |
+
+Search example:
+
+```
+GET /api/catalog/technicians?q=tap&category_id=1&area_id=1&min_price=300&max_price=1000&page=1&limit=10
+```
+
+---
+
+## Key design decisions
+
+### Booking status machine
+
+```
+pending ──accept──> accepted ──start──> in_progress ──complete──> completed
+   │                    │
+   ├─reject──> rejected  └─cancel──> cancelled
+   ├─cancel──> cancelled
+   └─timeout─> expired
+```
+
+Every transition is written to `booking_status_history` with the actor and reason
+(where applicable).
+
+### Double-booking prevention
+
+A **partial unique index** covers only live bookings:
+
+```sql
+CREATE UNIQUE INDEX uq_bookings_active_slot
+  ON bookings (technician_id, booking_date, slot)
+  WHERE status IN ('pending', 'accepted', 'in_progress');
+```
+
+- Two simultaneous inserts for the same slot: PostgreSQL rejects the second with
+  SQLSTATE `23505`, mapped to HTTP `409`.
+- Rejected / cancelled / expired / completed rows fall outside the index, so the
+  slot is automatically freed.
+- Creation runs inside `withTransaction()` so availability checks, snapshots and
+  insert are atomic.
+
+### Response timeout
+
+- Configurable in `.env` (`BOOKING_RESPONSE_TIMEOUT_MINUTES`, currently **120**;
+  the scope's original 2-minute figure is a setting change away).
+- Each booking stores `expires_at` at insert time.
+- Expiry happens two ways:
+  1. **Cron sweep** every 30 s (`src/jobs/bookingExpiry.job.js`) — bulk update +
+     audit rows.
+  2. **Lazy check** (`expireIfDue`) on booking reads, so the API never returns a
+     stale `pending`.
+- Expiring removes the row from the partial unique index, releasing the slot.
+
+### Price snapshots
+
+`bookings` stores `service_price_snapshot`, `visit_charge_snapshot` and
+`estimated_total`. Later price edits never change historical totals.
+
+### Auth
+
+- Passwords: bcrypt, cost 10.
+- Token payload: `{ sub: user_id, role }`, lifetime from `JWT_EXPIRES_IN`.
+- `authenticate` re-reads the user row on every request, so suspended or deleted
+  accounts lose access immediately.
+- Logout is client-side (stateless JWT). A denylist can be added later.
+
+### Soft deletes
+
+Categories and services are deactivated (`is_active = false`) instead of hard
+deleted, because historical bookings reference them. Deleting a category also
+deactivates its services. Technician offerings behave the same way.
+
+### Ownership and authorization
+
+- Role guards run in `routes/index.js`.
+- Ownership checks run in services (a customer can only read/cancel/review their
+  own booking; a technician can only act on their own bookings).
+- Admin cancellation requires a reason and records the acting admin.
+
+---
+
+## Database
+
+12 tables: `areas`, `users`, `technician_profiles`, `categories`, `services`,
+`technician_categories`, `technician_services`, `technician_schedules`,
+`bookings`, `reviews`, `platform_settings`, `booking_status_history`.
+
+DBMS concepts demonstrated: primary/foreign keys, UNIQUE, NOT NULL, CHECK,
+1:N and M:N relationships, junction tables, normalization, JOINs, GROUP BY
+aggregates, transactions, indexes, CRUD, a view, and a trigger.
+
+Details: [`ERD.md`](./ERD.md) and [`DBMS_NOTES.md`](./DBMS_NOTES.md).
+
+---
+
+## Tests
+
+```bash
+npm run test:api
+```
+
+Starts the API on port `4100`, runs three integration suites against the real
+database, then shuts the server down. Each suite creates its own data and cleans
+it up.
+
+| Suite | Covers | Checks |
+|---|---|---|
+| `admin.test.js` | approval flow, catalog CRUD, user status, audited cancellation | 18 |
+| `technician.test.js` | profile, max-3 categories, offerings, schedule, job progression, expiry | 22 |
+| `bookings.test.js` | create, 409 double-booking, snapshots, cancel rules, reviews, lazy expiry | 23 |
+| **Total** | | **63** |
+
+---
+
+## Troubleshooting
+
+| Symptom | Fix |
+|---|---|
+| `ECONNREFUSED 127.0.0.1:5432` | PostgreSQL is not running: `sudo service postgresql start` |
+| `28P01` password authentication failed | update `DB_PASSWORD` in `.env` or reset it: `sudo -u postgres psql -c "ALTER USER postgres WITH PASSWORD 'new';"` |
+| `database "hireatech" does not exist` | run `npm run db:setup` |
+| `EADDRINUSE :4000` | change `PORT` in `.env` or stop the other process |
+| Seed fails with duplicate key | run `npm run db:reset` (drops and recreates tables) |
+| `/api/health` returns 503 | API is up but the DB connection failed; check `.env` and that PostgreSQL is running |
+
+---
+
+## Out of scope
+
+Online payments, platform commission, in-app chat, GPS/maps/live tracking,
+multi-city expansion, job bidding, native mobile app, advanced phonetic search,
+production monitoring/scaling.
+
+The React frontend is handled separately and is not part of this repository.
+
+---
+
+## Handoff notes
+
+- `node_modules/` is installed; `npm install` is only needed on a fresh machine.
+- `.env` is local and gitignored; copy `.env.example` and fill it in elsewhere.
+- PostgreSQL 16 is enabled at boot on this machine (`systemctl enable postgresql`).
+- Run `npm run test:api` after any change to confirm the core flows still pass.
+- The folder is not a git repository yet; run `git init` if version control is
+  wanted (`.gitignore` is already in place).
