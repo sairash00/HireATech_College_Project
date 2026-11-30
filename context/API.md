@@ -22,18 +22,22 @@ Error:
 }
 ```
 
-Authentication: `Authorization: Bearer <jwt>`.
+Authentication: server-side sessions delivered as an **httpOnly cookie**
+(`hat_session`). Call `POST /auth/login` once; the browser stores the cookie and
+sends it automatically (use `credentials: 'include'` on cross-origin fetches).
+There is no token in the response body and no `Authorization` header.
 
 | Code | Meaning |
 |---|---|
 | `200` | OK |
 | `201` | Created |
 | `400` | Bad request / business rule / foreign key |
-| `401` | Missing, invalid or expired token |
+| `401` | Missing, invalid or expired session |
 | `403` | Wrong role, inactive/suspended account, or suspended technician |
 | `404` | Resource not found (or not owned by the caller) |
 | `409` | Conflict (duplicate email, duplicate review, slot already booked) |
 | `422` | Validation failed |
+| `429` | Too many requests, or account temporarily locked after failed logins |
 | `500` | Unexpected server error |
 | `503` | Database unavailable (health check only) |
 
@@ -101,13 +105,13 @@ in public search until an admin approves them.
 { "email": "customer@hireatech.local", "password": "Customer@123" }
 ```
 
-`200`:
+`200` and a `Set-Cookie: hat_session=...; HttpOnly; SameSite=Lax; Path=/` header:
 
 ```json
 {
   "success": true,
   "data": {
-    "token": "eyJ...",
+    "session_expires_at": "2026-12-07T09:00:00.000Z",
     "user": {
       "user_id": 3,
       "full_name": "Sita Sharma",
@@ -122,18 +126,20 @@ in public search until an admin approves them.
 }
 ```
 
-Technicians receive `technician_profile: { "approval_status": "pending|approved|rejected|suspended" }`.
+The raw session token is only in the cookie; the database stores its SHA-256
+hash. Technicians receive `technician_profile: { "approval_status": "pending|approved|rejected|suspended" }`.
 `401` for unknown email or wrong password. `403` if the account is suspended.
+`429` while the account is locked after 5 failed passwords (15 minutes by default).
 
 ### POST /auth/logout
 
-Requires JWT. JWTs are stateless, so this only confirms the contract; the client
-must discard the token. `200`.
+Requires the session cookie. Deletes the session row and clears the cookie, so
+the old cookie is rejected on the next request. `200`.
 
 ### GET /auth/me
 
-Requires JWT. Returns account fields, `area_name`, and technician fields
-(`bio`, `visit_charge`, `approval_status`) when applicable.
+Requires the session cookie. Returns account fields, `area_name`, and technician
+fields (`bio`, `visit_charge`, `approval_status`) when applicable.
 
 ### PATCH /auth/me
 
@@ -190,7 +196,7 @@ Approved technician only (`404` otherwise). Adds:
 
 ---
 
-## Admin (JWT + role `admin`)
+## Admin (session + role `admin`)
 
 ### GET /admin/users
 
@@ -307,7 +313,7 @@ bookings can be cancelled. Uses row locking, sets `cancelled_at`, and writes a
 
 ---
 
-## Technician (JWT + role `technician`)
+## Technician (session + role `technician`)
 
 ### GET /technician/profile
 
@@ -427,7 +433,7 @@ Any other source status returns `400`. Both transitions write history.
 
 ---
 
-## Bookings (JWT + role `customer`)
+## Bookings (session + role `customer`)
 
 ### POST /bookings
 

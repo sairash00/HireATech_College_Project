@@ -36,6 +36,10 @@ class HttpError extends Error {
   static unprocessable(message = 'Validation failed', details) {
     return new HttpError(422, message, details);
   }
+
+  static tooManyRequests(message = 'Too many requests. Please try again later.') {
+    return new HttpError(429, message);
+  }
 }
 
 module.exports = HttpError;

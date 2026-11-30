@@ -5,12 +5,14 @@ const controller = require('./auth.controller');
 const validation = require('./auth.validation');
 const validate = require('../../middleware/validate');
 const authenticate = require('../../middleware/auth');
+const { loginLimiter, registerLimiter } = require('../../middleware/rateLimit');
 const asyncHandler = require('../../utils/asyncHandler');
 
 const router = express.Router();
 
 router.post(
   '/register/customer',
+  registerLimiter,
   validation.registerCustomer,
   validate,
   asyncHandler(controller.registerCustomer),
@@ -18,12 +20,19 @@ router.post(
 
 router.post(
   '/register/technician',
+  registerLimiter,
   validation.registerTechnician,
   validate,
   asyncHandler(controller.registerTechnician),
 );
 
-router.post('/login', validation.login, validate, asyncHandler(controller.login));
+router.post(
+  '/login',
+  loginLimiter,
+  validation.login,
+  validate,
+  asyncHandler(controller.login),
+);
 
 router.post('/logout', authenticate, asyncHandler(controller.logout));
 

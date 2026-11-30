@@ -7,6 +7,10 @@ const {
   startBookingExpiryJob,
   stopBookingExpiryJob,
 } = require('./jobs/bookingExpiry.job');
+const {
+  startSessionCleanupJob,
+  stopSessionCleanupJob,
+} = require('./jobs/sessionCleanup.job');
 
 async function start() {
   try {
@@ -18,6 +22,7 @@ async function start() {
   }
 
   startBookingExpiryJob();
+  startSessionCleanupJob();
 
   const server = app.listen(env.port, () => {
     console.log(`[api] HireATech listening on http://localhost:${env.port} (${env.nodeEnv})`);
@@ -26,6 +31,7 @@ async function start() {
   const shutdown = async (signal) => {
     console.log(`\n[api] ${signal} received, shutting down...`);
     stopBookingExpiryJob();
+    stopSessionCleanupJob();
     server.close(async () => {
       await db.close();
       process.exit(0);

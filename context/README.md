@@ -4,8 +4,9 @@ Express 5 + PostgreSQL backend for the HireATech home-services marketplace
 (Birtamod, Jhapa). Scope source:
 [`HireATech_College_Project_Scope.md`](../HireATech_College_Project_Scope.md).
 
-> **Status: backend complete.** 47 endpoints across 6 modules, 63/63 integration
-> checks passing. Frontend is intentionally out of scope for this repository.
+> **Status: backend complete.** 47 endpoints across 6 modules, 76/76 integration
+> checks passing (session-cookie auth, role guards, rate limiting, lockout).
+> Frontend is intentionally out of scope for this repository.
 >
 > College prototype only: no payments, no chat, no maps, no native app.
 
@@ -15,14 +16,14 @@ Express 5 + PostgreSQL backend for the HireATech home-services marketplace
 
 | Area | Delivered |
 |---|---|
-| Auth | customer signup, technician signup, login, JWT session, `me`, edit own account, logout contract |
+| Auth | customer signup, technician signup, login, server-side session cookie, `me`, edit own account, logout revocation, lockout + rate limiting |
 | Roles | `customer`, `technician`, `admin` guards on every protected route |
 | Admin | user status management, technician approve/reject/suspend, category CRUD, service CRUD, booking oversight, audited cancellation, dashboard stats |
 | Catalog | areas, categories, services, keyword search, category/service/area/price filters, pagination, public technician profile |
 | Technician | profile + visit charge, up to 3 categories, offerings/prices, weekly schedule, incoming requests, accept/reject, start/complete, stats |
 | Customer | booking creation, own booking list/detail, cancel rules, review completed bookings |
 | Reviews | one per completed booking, 1–5 rating, public list with average |
-| Database | 12 tables, constraints, indexes, trigger, view, audit history, seed data |
+| Database | 13 tables, constraints, indexes, triggers, view, audit history, seed data |
 | Booking safety | DB-enforced double-booking prevention, price snapshots, configurable expiry + cron sweep + lazy expiry |
 
 ---
@@ -35,9 +36,10 @@ Express 5 + PostgreSQL backend for the HireATech home-services marketplace
 | Framework | Express 5 |
 | Database | PostgreSQL 16 (local; SSL switch for remote) |
 | DB access | `pg` with **parameterized raw SQL** — no ORM |
-| Auth | JWT bearer tokens + bcrypt password hashes |
+| Auth | server-side sessions + httpOnly cookie, SHA-256 token hashes, bcrypt passwords |
 | Validation | `express-validator` |
-| Background work | `node-cron` expiry sweep |
+| Security | helmet, role guards, CORS with credentials, login rate limit, account lockout |
+| Background work | `node-cron` booking expiry sweep + session cleanup |
 
 ---
 
@@ -51,7 +53,7 @@ npm install
 
 # 2. Configure environment
 cp .env.example .env
-# edit .env: set DB_PASSWORD and a long JWT_SECRET
+# edit .env: set DB_PASSWORD (session/auth settings have safe defaults)
 
 # 3. Create database, tables and seed data (one command)
 npm run db:setup
@@ -94,8 +96,13 @@ one approved technician with 5 offerings and a Mon–Sat schedule.
 | `DB_PASSWORD` | `postgres` | database password |
 | `DB_NAME` | `hireatech` | database name |
 | `DB_SSL` | `false` | `true` for a remote/managed Postgres |
-| `JWT_SECRET` | – | **required**, long random string |
-| `JWT_EXPIRES_IN` | `1d` | token lifetime |
+| `SESSION_COOKIE_NAME` | `hat_session` | name of the httpOnly session cookie |
+| `SESSION_TTL_HOURS` | `168` | session lifetime (7 days) |
+| `COOKIE_SECURE` | `false` | force `Secure` cookies (auto-on in production) |
+| `AUTH_MAX_FAILED_LOGINS` | `5` | failed passwords before lockout |
+| `AUTH_LOCKOUT_MINUTES` | `15` | lockout duration |
+| `AUTH_RATE_LIMIT_MAX` | `50` | login requests per IP per 15 minutes |
+| `AUTH_REGISTER_LIMIT_MAX` | `50` | registration requests per IP per hour |
 | `BOOKING_RESPONSE_TIMEOUT_MINUTES` | `120` | technician response window |
 | `BOOKING_EXPIRY_CRON` | `*/30 * * * * *` | sweep interval |
 
@@ -136,7 +143,7 @@ HireATech_College_Project/
 │
 ├── database/
 │   ├── create_database.sql
-│   ├── schema.sql              # 12 tables, constraints, indexes, view, trigger
+│   ├── schema.sql              # 13 tables, constraints, indexes, view, trigger
 │   └── seed.sql                # areas, catalog, settings, demo users
 │
 ├── scripts/
@@ -151,8 +158,9 @@ HireATech_College_Project/
 │   │   └── db.js               # pg Pool, query(), withTransaction()
 │   │
 │   ├── middleware/
-│   │   ├── auth.js             # Bearer JWT -> req.user (DB status re-check)
+│   │   ├── auth.js             # session cookie -> req.user (DB status re-check)
 │   │   ├── authorize.js        # role guard
+│   │   ├── rateLimit.js        # per-IP caps on login/register
 │   │   ├── validate.js         # express-validator -> 422
 │   │   ├── errorHandler.js     # HttpError + PostgreSQL error mapping
 │   │   └── notFound.js
@@ -166,7 +174,8 @@ HireATech_College_Project/
 │   │   └── reviews/            # public review list
 │   │
 │   ├── jobs/
-│   │   └── bookingExpiry.job.js
+│   │   ├── bookingExpiry.job.js
+│   │   └── sessionCleanup.job.js
 │   │
 │   ├── routes/
 │   │   └── index.js            # mounts all modules under /api
@@ -174,7 +183,7 @@ HireATech_College_Project/
 │   └── utils/
 │       ├── asyncHandler.js
 │       ├── httpError.js
-│       ├── jwt.js
+│       ├── session.js          # token generation/hash + cookie helpers
 │       ├── pagination.js
 │       └── password.js
 │
@@ -182,7 +191,8 @@ HireATech_College_Project/
     ├── run.js                  # starts API on :4100, runs all suites
     ├── admin.test.js           # 18 checks
     ├── technician.test.js      # 22 checks
-    └── bookings.test.js        # 23 checks
+    ├── bookings.test.js        # 23 checks
+    └── auth.test.js            # 13 checks
 ```
 
 Each module follows the same layer flow:
@@ -202,11 +212,11 @@ Full contract with request bodies and responses: [`API.md`](./API.md).
 | Mount | Module | Auth | Endpoints |
 |---|---|---|---|
 | `/api` | health + root | public | 2 |
-| `/api/auth` | auth | public + JWT | 6 |
+| `/api/auth` | auth | public + session cookie | 6 |
 | `/api/catalog` | catalog | public | 5 |
-| `/api/admin` | admin | JWT + admin | 15 |
-| `/api/technician` | technician | JWT + technician | 13 |
-| `/api/bookings` | bookings | JWT + customer | 5 |
+| `/api/admin` | admin | session + admin | 15 |
+| `/api/technician` | technician | session + technician | 13 |
+| `/api/bookings` | bookings | session + customer | 5 |
 | `/api/reviews` | reviews | public | 1 |
 
 Search example:
@@ -269,10 +279,14 @@ CREATE UNIQUE INDEX uq_bookings_active_slot
 ### Auth
 
 - Passwords: bcrypt, cost 10.
-- Token payload: `{ sub: user_id, role }`, lifetime from `JWT_EXPIRES_IN`.
-- `authenticate` re-reads the user row on every request, so suspended or deleted
-  accounts lose access immediately.
-- Logout is client-side (stateless JWT). A denylist can be added later.
+- Login creates a row in `sessions`; the browser gets a random 256-bit token in
+  an `httpOnly`, `SameSite=Lax` cookie (Secure in production). Only the token's
+  SHA-256 hash is stored, so a database leak cannot be replayed.
+- `authenticate` joins the session to the user on every request, so logout,
+  expiry and suspended/deleted accounts take effect immediately.
+- Logout deletes the session row and clears the cookie.
+- After 5 failed passwords the account is locked for 15 minutes (`429`), and
+  login/register endpoints are rate-limited per IP (see env table).
 
 ### Soft deletes
 

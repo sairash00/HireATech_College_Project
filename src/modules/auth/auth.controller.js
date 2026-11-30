@@ -1,6 +1,8 @@
 'use strict';
 
 const authService = require('./auth.service');
+const env = require('../../config/env');
+const { sessionCookieOptions } = require('../../utils/session');
 
 async function registerCustomer(req, res) {
   const user = await authService.registerCustomer({
@@ -30,20 +32,32 @@ async function registerTechnician(req, res) {
 }
 
 async function login(req, res) {
-  const result = await authService.login({
+  const { user, session } = await authService.login({
     email: req.body.email,
     password: req.body.password,
+    userAgent: req.get('user-agent'),
+    ipAddress: req.ip,
   });
-  res.json({ success: true, data: result });
+
+  // The raw session token is delivered only as an httpOnly cookie.
+  res.cookie(env.session.cookieName, session.token, sessionCookieOptions());
+  res.json({
+    success: true,
+    data: { user, session_expires_at: session.expiresAt },
+  });
 }
 
 /**
- * JWTs are stateless: the server cannot "delete" a token.
- * Logout is a client-side action (discard the token). This endpoint exists
- * so the API contract is explicit; add a token denylist later if needed.
+ * Sessions are stored server-side, so logout really revokes access:
+ * the row is deleted and the browser cookie is cleared.
  */
-async function logout(_req, res) {
-  res.json({ success: true, message: 'Logged out. Discard the token on the client.' });
+async function logout(req, res) {
+  await authService.destroySession(req.sessionId);
+  res.clearCookie(env.session.cookieName, {
+    ...sessionCookieOptions(),
+    maxAge: undefined,
+  });
+  res.json({ success: true, message: 'Logged out.' });
 }
 
 async function me(req, res) {

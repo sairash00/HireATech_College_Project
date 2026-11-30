@@ -20,6 +20,8 @@ erDiagram
         varchar role "customer|technician|admin"
         int area_id FK
         varchar account_status
+        int failed_login_attempts
+        timestamptz locked_until
         timestamptz created_at
         timestamptz updated_at
     }
@@ -114,7 +116,18 @@ erDiagram
         timestamptz changed_at
     }
 
+    SESSIONS {
+        uuid session_id PK
+        int user_id FK
+        char token_hash UK "SHA-256 of cookie token"
+        text user_agent
+        varchar ip_address
+        timestamptz expires_at
+        timestamptz created_at
+    }
+
     AREAS ||--o{ USERS : "users.area_id"
+    USERS ||--o{ SESSIONS : "login sessions"
     USERS ||--o| TECHNICIAN_PROFILES : "1:1 profile"
     USERS ||--o{ BOOKING_STATUS_HISTORY : "changed_by"
     USERS ||--o{ BOOKINGS : "customer_id"
@@ -141,6 +154,7 @@ erDiagram
 |---|---|
 | area → users | 1:N |
 | user → technician_profile | 1:1 |
+| user → session | 1:N (deleted on logout/expiry) |
 | category → service | 1:N |
 | technician ↔ category | M:N (junction `technician_categories`, max 3 by backend rule) |
 | technician ↔ service | M:N + `price` attribute (junction `technician_services`) |
@@ -159,3 +173,5 @@ erDiagram
 - `ON DELETE RESTRICT` on booking/review references prevents losing financial history.
 - `booking_status_history.changed_by` is nullable so the timeout sweep (system action)
   can be recorded without a user.
+- `sessions` stores only the SHA-256 hash of the cookie token; the raw token never
+  reaches the database. Sessions cascade-delete with the user and are purged hourly.

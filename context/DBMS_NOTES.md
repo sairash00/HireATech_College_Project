@@ -14,6 +14,7 @@
 | technician — booking | 1:N | `bookings.technician_id` |
 | booking — review | 1:1 | `reviews.booking_id UNIQUE` |
 | booking — status history | 1:N | `booking_status_history.booking_id` |
+| user — session | 1:N | `sessions.user_id` (cascade delete) |
 
 ## Constraints to point at
 
@@ -22,10 +23,12 @@
   so financial history cannot vanish).
 - **UNIQUE**: email, phone, area name, category name, `(category_id, service_name)`,
   `(technician_id, service_id)`, `(technician_id, day_of_week, slot)`,
-  `reviews.booking_id`.
+  `reviews.booking_id`, `sessions.token_hash`.
 - **CHECK**: role, account status, approval status, booking status, slot,
-  day 1–7, rating 1–5, non-negative prices.
+  day 1–7, rating 1–5, non-negative prices, non-negative failed login count.
 - **Partial unique index** for double-booking — the interesting one.
+- **Security by hashing**: `users.password_hash` is bcrypt; `sessions.token_hash`
+  is SHA-256 of the random cookie token (the raw token is never stored).
 
 ## Normalization
 
@@ -78,6 +81,17 @@ release the slot while still forbidding two live bookings.
   `reviews.technician_id`, `booking_status_history.booking_id`.
 - Partial index on pending expiry for the cron query.
 - Partial unique index for slot locking.
+- `sessions.token_hash` is UNIQUE (login lookup is a single index probe) plus
+  `sessions.user_id` and `sessions.expires_at` for cleanup.
+
+## Session security
+
+- Login generates a random 256-bit token, stores only its SHA-256 hash, and sends
+  the token as an `httpOnly`, `SameSite=Lax` cookie (Secure in production).
+- Every authenticated request joins `sessions` to `users`; logout deletes the row,
+  so revocation is immediate. Expired rows are deleted lazily and by an hourly job.
+- Five failed passwords set `users.locked_until` (15 minutes); login and register
+  endpoints also have per-IP rate limits.
 
 ## View
 

@@ -23,11 +23,16 @@ async function api(path, { method = 'GET', token, body } = {}) {
     method,
     headers: {
       ...(body ? { 'Content-Type': 'application/json' } : {}),
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(token ? { Cookie: token } : {}),
     },
     ...(body ? { body: JSON.stringify(body) } : {}),
   });
-  return { status: res.status, json: await res.json() };
+  const setCookie = res.headers.getSetCookie();
+  return {
+    status: res.status,
+    json: await res.json(),
+    cookie: setCookie[0] ? setCookie[0].split(';')[0] : null,
+  };
 }
 
 (async () => {
@@ -36,8 +41,8 @@ async function api(path, { method = 'GET', token, body } = {}) {
     method: 'POST',
     body: { email: 'admin@hireatech.local', password: 'Admin@123' },
   });
-  check('admin login', login.status === 200 && !!login.json.data.token);
-  const admin = login.json.data.token;
+  check('admin login', login.status === 200 && !!login.cookie);
+  const admin = login.cookie;
 
   // 2. Stats
   const stats = await api('/admin/stats', { token: admin });

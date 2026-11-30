@@ -1,9 +1,13 @@
 'use strict';
 
 const db = require('../../config/db');
+const env = require('../../config/env');
 const HttpError = require('../../utils/httpError');
 const { hashPassword, verifyPassword } = require('../../utils/password');
-const { signToken } = require('../../utils/jwt');
+const { createSessionToken, hashSessionToken } = require('../../utils/session');
+
+// Used to keep login timing similar whether or not the email exists.
+const DUMMY_HASH = '$2b$10$Z1kujhZLH8Z1yW9pozTJhO4Q82kVgVv4oHWtTwKSg2kmlbvBhonBK';
 
 const USER_COLUMNS = `
   user_id, full_name, email, phone, role, area_id, account_status, created_at
@@ -11,12 +15,55 @@ const USER_COLUMNS = `
 
 async function findUserByEmail(email) {
   const { rows } = await db.query(
-    `SELECT user_id, full_name, email, phone, password_hash, role, area_id, account_status
+    `SELECT user_id, full_name, email, phone, password_hash, role, area_id,
+            account_status, failed_login_attempts, locked_until
        FROM users
       WHERE email = $1`,
     [email.toLowerCase()],
   );
   return rows[0] || null;
+}
+
+async function recordFailedLogin(user) {
+  await db.query(
+    `UPDATE users
+        SET failed_login_attempts = failed_login_attempts + 1,
+            locked_until = CASE
+              WHEN failed_login_attempts + 1 >= $2
+              THEN now() + ($3::int * INTERVAL '1 minute')
+              ELSE locked_until
+            END
+      WHERE user_id = $1`,
+    [user.user_id, env.auth.maxFailedLogins, env.auth.lockoutMinutes],
+  );
+}
+
+async function createSession(userId, { userAgent, ipAddress } = {}) {
+  const token = createSessionToken();
+  const tokenHash = hashSessionToken(token);
+  const expiresAt = new Date(Date.now() + env.session.ttlHours * 60 * 60 * 1000);
+
+  const { rows } = await db.query(
+    `INSERT INTO sessions (user_id, token_hash, user_agent, ip_address, expires_at)
+     VALUES ($1, $2, $3, $4, $5)
+     RETURNING session_id, expires_at`,
+    [userId, tokenHash, userAgent || null, ipAddress || null, expiresAt],
+  );
+
+  return {
+    token,
+    sessionId: rows[0].session_id,
+    expiresAt: rows[0].expires_at,
+  };
+}
+
+async function destroySession(sessionId) {
+  await db.query('DELETE FROM sessions WHERE session_id = $1', [sessionId]);
+}
+
+async function purgeExpiredSessions() {
+  const { rowCount } = await db.query('DELETE FROM sessions WHERE expires_at <= now()');
+  return rowCount;
 }
 
 async function registerCustomer({ fullName, email, phone, password, areaId }) {
@@ -63,20 +110,45 @@ async function registerTechnician({ fullName, email, phone, password, areaId, bi
   });
 }
 
-async function login({ email, password }) {
+async function login({ email, password, userAgent, ipAddress }) {
   const user = await findUserByEmail(email);
-  // Same message for unknown email and wrong password (avoid account probing).
-  if (!user) throw HttpError.unauthorized('Invalid email or password');
+
+  // Unknown email: still spend a bcrypt comparison so response timing does not
+  // reveal whether the account exists.
+  if (!user) {
+    await verifyPassword(password, DUMMY_HASH);
+    throw HttpError.unauthorized('Invalid email or password');
+  }
+
+  if (user.locked_until && new Date(user.locked_until).getTime() > Date.now()) {
+    throw HttpError.tooManyRequests(
+      'Too many failed attempts. Please try again in a few minutes.',
+    );
+  }
 
   const passwordOk = await verifyPassword(password, user.password_hash);
-  if (!passwordOk) throw HttpError.unauthorized('Invalid email or password');
+  if (!passwordOk) {
+    await recordFailedLogin(user);
+    throw HttpError.unauthorized('Invalid email or password');
+  }
 
   if (user.account_status !== 'active') {
     throw HttpError.forbidden('Account is suspended or deactivated');
   }
 
-  const token = signToken(user);
+  await db.query(
+    `UPDATE users
+        SET failed_login_attempts = 0, locked_until = NULL
+      WHERE user_id = $1
+        AND (failed_login_attempts <> 0 OR locked_until IS NOT NULL)`,
+    [user.user_id],
+  );
+
+  const session = await createSession(user.user_id, { userAgent, ipAddress });
+
   delete user.password_hash;
+  delete user.failed_login_attempts;
+  delete user.locked_until;
 
   let profile = null;
   if (user.role === 'technician') {
@@ -87,7 +159,10 @@ async function login({ email, password }) {
     profile = rows[0] || null;
   }
 
-  return { token, user: { ...user, technician_profile: profile } };
+  return {
+    session,
+    user: { ...user, technician_profile: profile },
+  };
 }
 
 async function getMe(userId) {
@@ -132,4 +207,6 @@ module.exports = {
   login,
   getMe,
   updateMe,
+  destroySession,
+  purgeExpiredSessions,
 };

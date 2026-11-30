@@ -2,14 +2,6 @@
 
 require('dotenv').config();
 
-function required(name, fallback) {
-  const value = process.env[name] ?? fallback;
-  if (value === undefined || value === '') {
-    throw new Error(`Missing required environment variable: ${name}`);
-  }
-  return value;
-}
-
 const env = {
   nodeEnv: process.env.NODE_ENV || 'development',
   isProduction: process.env.NODE_ENV === 'production',
@@ -25,9 +17,17 @@ const env = {
     ssl: process.env.DB_SSL === 'true' ? { rejectUnauthorized: false } : false,
   },
 
-  jwt: {
-    secret: required('JWT_SECRET', 'dev-only-insecure-secret'),
-    expiresIn: process.env.JWT_EXPIRES_IN || '1d',
+  session: {
+    cookieName: process.env.SESSION_COOKIE_NAME || 'hat_session',
+    ttlHours: Number(process.env.SESSION_TTL_HOURS || 168),
+    // Cookies are always httpOnly + SameSite=Lax; `secure` is on in production
+    // and can be forced locally with COOKIE_SECURE=true when testing over HTTPS.
+    secure: process.env.COOKIE_SECURE === 'true' || process.env.NODE_ENV === 'production',
+  },
+
+  auth: {
+    maxFailedLogins: Number(process.env.AUTH_MAX_FAILED_LOGINS || 5),
+    lockoutMinutes: Number(process.env.AUTH_LOCKOUT_MINUTES || 15),
   },
 
   booking: {
@@ -35,9 +35,5 @@ const env = {
     expiryCron: process.env.BOOKING_EXPIRY_CRON || '*/30 * * * * *',
   },
 };
-
-if (env.isProduction && env.jwt.secret === 'dev-only-insecure-secret') {
-  throw new Error('JWT_SECRET must be set in production');
-}
 
 module.exports = env;

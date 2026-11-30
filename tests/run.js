@@ -16,7 +16,7 @@ const { spawn } = require('node:child_process');
 const ROOT = path.resolve(__dirname, '..');
 const PORT = process.env.TEST_PORT || '4100';
 const BASE = `http://localhost:${PORT}/api`;
-const TESTS = ['admin.test.js', 'technician.test.js', 'bookings.test.js'];
+const TESTS = ['admin.test.js', 'technician.test.js', 'bookings.test.js', 'auth.test.js'];
 
 function runTest(file) {
   return new Promise((resolve) => {
@@ -48,6 +48,7 @@ async function waitForServer(timeoutMs = 20_000) {
     cwd: ROOT,
     env: {
       ...process.env,
+      NODE_ENV: 'test',
       PORT,
       // Keep the expiry sweep out of the way during tests.
       BOOKING_EXPIRY_CRON: '0 0 1 1 *',

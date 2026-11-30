@@ -6,6 +6,7 @@
 
 BEGIN;
 
+DROP TABLE IF EXISTS sessions CASCADE;
 DROP TABLE IF EXISTS booking_status_history CASCADE;
 DROP TABLE IF EXISTS reviews CASCADE;
 DROP TABLE IF EXISTS bookings CASCADE;
@@ -55,6 +56,9 @@ CREATE TABLE users (
   area_id        INTEGER REFERENCES areas(area_id) ON DELETE SET NULL,
   account_status VARCHAR(20) NOT NULL DEFAULT 'active'
                  CHECK (account_status IN ('active', 'suspended', 'deactivated')),
+  failed_login_attempts INTEGER NOT NULL DEFAULT 0
+                 CHECK (failed_login_attempts >= 0),
+  locked_until   TIMESTAMPTZ,
   created_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at     TIMESTAMPTZ NOT NULL DEFAULT now()
 );
@@ -271,6 +275,23 @@ CREATE TABLE booking_status_history (
 );
 
 CREATE INDEX idx_booking_history_booking ON booking_status_history (booking_id);
+
+-- -----------------------------------------------------------------------------
+-- 13. sessions — server-side login sessions (cookie holds the raw token,
+--     the database stores only its SHA-256 hash)
+-- -----------------------------------------------------------------------------
+CREATE TABLE sessions (
+  session_id   UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id      INTEGER NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+  token_hash   CHAR(64) NOT NULL UNIQUE,
+  user_agent   TEXT,
+  ip_address   VARCHAR(45),
+  expires_at   TIMESTAMPTZ NOT NULL,
+  created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX idx_sessions_user ON sessions (user_id);
+CREATE INDEX idx_sessions_expires ON sessions (expires_at);
 
 -- -----------------------------------------------------------------------------
 -- Reporting view: technician rating summary

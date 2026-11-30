@@ -23,16 +23,21 @@ async function api(path, { method = 'GET', token, body } = {}) {
     method,
     headers: {
       ...(body ? { 'Content-Type': 'application/json' } : {}),
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(token ? { Cookie: token } : {}),
     },
     ...(body ? { body: JSON.stringify(body) } : {}),
   });
-  return { status: res.status, json: await res.json() };
+  const setCookie = res.headers.getSetCookie();
+  return {
+    status: res.status,
+    json: await res.json(),
+    cookie: setCookie[0] ? setCookie[0].split(';')[0] : null,
+  };
 }
 
 async function login(email, password) {
   const res = await api('/auth/login', { method: 'POST', body: { email, password } });
-  return res.json.data.token;
+  return res.cookie;
 }
 
 (async () => {

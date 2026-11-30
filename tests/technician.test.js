@@ -23,11 +23,16 @@ async function api(path, { method = 'GET', token, body } = {}) {
     method,
     headers: {
       ...(body ? { 'Content-Type': 'application/json' } : {}),
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(token ? { Cookie: token } : {}),
     },
     ...(body ? { body: JSON.stringify(body) } : {}),
   });
-  return { status: res.status, json: await res.json() };
+  const setCookie = res.headers.getSetCookie();
+  return {
+    status: res.status,
+    json: await res.json(),
+    cookie: setCookie[0] ? setCookie[0].split(';')[0] : null,
+  };
 }
 
 async function insertBooking({ expiresAt, slot = 'morning', date = '2026-12-28', status = 'pending' }) {
@@ -47,8 +52,8 @@ async function insertBooking({ expiresAt, slot = 'morning', date = '2026-12-28',
     method: 'POST',
     body: { email: 'tech@hireatech.local', password: 'Tech@123' },
   });
-  check('technician login', login.status === 200);
-  const tech = login.json.data.token;
+  check('technician login', login.status === 200 && !!login.cookie);
+  const tech = login.cookie;
 
   // Profile
   const profile = await api('/technician/profile', { token: tech });

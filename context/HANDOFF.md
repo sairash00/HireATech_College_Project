@@ -15,12 +15,13 @@
 |---|---|
 | Backend scope | **Complete** (no frontend in this repo) |
 | Endpoints | **47** across 6 modules + health/root |
-| Integration tests | **63/63 passing** (`npm run test:api`) |
+| Auth | **Server-side sessions + httpOnly cookie** (switched from JWT on 2026-11-30) |
+| Integration tests | **76/76 passing** (`npm run test:api`) |
 | Final smoke check | **51/51 passing** (routes, auth, tokens, guards, headers, DB objects) |
-| Database | PostgreSQL 16, database `hireatech`, schema + seed applied |
+| Database | PostgreSQL 16, database `hireatech`, 13 tables, schema + seed applied |
 | PostgreSQL service | Running and **enabled at boot** |
 | Docs | README, API, ERD, DBMS notes, this handoff — all grouped in `context/` |
-| Git | Folder is **not** a git repository yet |
+| Git | Folder **is a git repository** (first commit `e617b02`) |
 | Frontend | Out of scope — handled by another team member |
 | Known blockers | None |
 
@@ -81,6 +82,14 @@ These were the actual requests, in order. Future sessions should respect them.
 11. **Record everything in this handoff file.**
     → This document.
 
+12. **Review `context/TECHNICAL.md` and implement the main security items.**
+    - "just the main main things like those hashing and main things security,
+      database conventions lets use that session and cookie one rate limiting
+      role checks lets leave email for now"
+    → Switched JWT to DB-backed sessions with an httpOnly cookie, hashed session
+      tokens, login lockout + per-IP rate limiting; kept role guards and DB
+      conventions. Email/OTP/notifications left out deliberately.
+
 ---
 
 ## 3. Decisions and deviations from the original scope
@@ -88,7 +97,7 @@ These were the actual requests, in order. Future sessions should respect them.
 | # | Scope said | We did | Reason |
 |---|---|---|---|
 | 1 | MySQL/MariaDB | **PostgreSQL 16** | User decision; supports partial indexes |
-| 2 | Session **or** JWT | **JWT** | User decision |
+| 2 | Session **or** JWT | **Sessions + httpOnly cookie** (was JWT until 2026-11-30) | User decision after TECHNICAL.md review |
 | 3 | 2-minute technician timeout | **120 minutes**, configurable | User decision for demos |
 | 4 | Choose timeout mechanism | **Cron sweep + lazy check** | Reliability + fresh reads |
 | 5 | Delete categories/services | **Soft delete** (`is_active=false`) | Preserve booking history |
@@ -191,7 +200,7 @@ Added `npm run test:api`.
 | Mount | Module | Auth | Count | Key capabilities |
 |---|---|---|---|---|
 | `/api` | health/root | public | 2 | health with DB check |
-| `/api/auth` | auth | public + JWT | 6 | register customer/technician, login, logout, me, edit me |
+| `/api/auth` | auth | public + session cookie | 6 | register customer/technician, login, logout, me, edit me |
 | `/api/catalog` | catalog | public | 5 | areas, categories, services, technician search/detail |
 | `/api/admin` | admin | admin | 15 | users, approvals, category/service CRUD, bookings, stats |
 | `/api/technician` | technicians | technician | 13 | profile, categories, offerings, schedule, requests, stats |
@@ -204,7 +213,7 @@ Added `npm run test:api`.
 src/
   app.js, server.js
   config/       env.js, db.js
-  middleware/   auth.js, authorize.js, validate.js, errorHandler.js, notFound.js
+  middleware/   auth.js, authorize.js, rateLimit.js, validate.js, errorHandler.js, notFound.js
   modules/
     auth/       routes, controller, service, validation
     catalog/    routes, controller, service
@@ -212,9 +221,9 @@ src/
     technicians/routes, controller, service, validation
     bookings/   routes, controller, service, validation, booking.expiry.service
     reviews/    routes, controller, service
-  jobs/         bookingExpiry.job.js
+  jobs/         bookingExpiry.job.js, sessionCleanup.job.js
   routes/       index.js
-  utils/        asyncHandler.js, httpError.js, jwt.js, pagination.js, password.js
+  utils/        asyncHandler.js, httpError.js, session.js, pagination.js, password.js
 ```
 
 ### 5.3 Data layer
@@ -222,7 +231,7 @@ src/
 ```
 database/
   create_database.sql
-  schema.sql     # 12 tables, constraints, indexes, view, trigger
+  schema.sql     # 13 tables, constraints, indexes, view, trigger
   seed.sql       # 10 areas, 6 categories, 31 services, 3 users, 5 offerings, 18 schedule rows
 scripts/
   setup-db.js    # npm run db:setup
@@ -247,7 +256,7 @@ context/
 - Validation lives beside the module; `validate` middleware converts errors to 422.
 - All SQL is **parameterized**; no string concatenation of user input.
 - Multi-table writes use `withTransaction()`.
-- Auth middleware re-reads the user row so suspensions take effect immediately.
+- Auth middleware joins the session to the user row, so logout/expiry/suspension take effect immediately.
 - Ownership checks are in services, role checks in route mounts.
 - Soft deletes for catalog rows referenced by history.
 - Errors are normalized by `errorHandler` (maps PG `23505/23503/23514/23502`).
@@ -256,9 +265,9 @@ context/
 
 ## 6. Database design summary
 
-12 tables: `areas`, `users`, `technician_profiles`, `categories`, `services`,
+13 tables: `areas`, `users`, `technician_profiles`, `categories`, `services`,
 `technician_categories`, `technician_services`, `technician_schedules`,
-`bookings`, `reviews`, `platform_settings`, `booking_status_history`.
+`bookings`, `reviews`, `platform_settings`, `booking_status_history`, `sessions`.
 
 Key points:
 
@@ -378,20 +387,42 @@ pending ──accept──> accepted ──start──> in_progress ──comple
 22. completed booking cannot be cancelled
 23. lazy expiry on booking detail
 
-### 7.5 How tests run
+### 7.5 `tests/auth.test.js` — 13/13 PASS
+
+1. register customer
+2. password stored as bcrypt hash
+3. login succeeds
+4. no raw token in response body
+5. cookie is httpOnly + SameSite=Lax
+6. session token stored hashed
+7. session cookie authenticates `/auth/me`
+8. request without cookie is rejected
+9. role guard blocks customer from admin route
+10. expired session rejected and removed
+11. logout revokes the session
+12. failed logins recorded and account locked
+13. correct password rejected while locked
+
+### 7.6 How tests run
 
 ```bash
 npm run test:api
 ```
 
-- `tests/run.js` spawns `src/server.js` on port **4100** (separate from dev 4000).
+- `tests/run.js` spawns `src/server.js` on port **4100** (separate from dev 4000)
+  with `NODE_ENV=test`, so the per-IP limiter does not trip during repeated runs.
 - Sets `BOOKING_EXPIRY_CRON` far in the future to avoid interference.
 - Passes `API_BASE` to each suite.
+- Suites log in once and reuse the returned `Set-Cookie` value as their auth header.
 - Suites create their own rows and clean them up; the seeded technician (id 2)
   and customer (id 3) are reused and restored.
-- Final line: `ALL TESTS PASSED`.
+- Final line: `ALL TESTS PASSED` (**76/76**).
 
-### 7.6 Final end-to-end smoke — 51/51 PASS
+### 7.7 Final end-to-end smoke — 51/51 PASS
+
+> Run against the JWT build before the 2026-11-30 session upgrade. The
+> token-specific checks below are now covered by `tests/auth.test.js` (cookie
+> login, `/auth/me`, logout revocation, guards).
 
 Run manually against `npm start` on port 4000, in addition to the suites.
 
@@ -399,7 +430,7 @@ Run manually against `npm start` on port 4000, in addition to the suites.
 1. health 200 + database connected
 2. root API banner
 3. direct `SELECT 1`
-4. exactly 12 base tables
+4. exactly 13 base tables (12 at the time of that run; `sessions` added later)
 5. `v_technician_ratings` view exists
 6. `uq_bookings_active_slot` partial index exists
 7. `trg_bookings_updated_at` trigger exists
@@ -525,8 +556,10 @@ npm run test:api   # suites on :4100
 
 Health: `GET http://localhost:4000/api/health`
 
-`.env` keys: `PORT`, `CORS_ORIGIN`, `DB_*`, `DB_SSL`, `JWT_SECRET`,
-`JWT_EXPIRES_IN`, `BOOKING_RESPONSE_TIMEOUT_MINUTES`, `BOOKING_EXPIRY_CRON`.
+`.env` keys: `PORT`, `CORS_ORIGIN`, `DB_*`, `DB_SSL`, `SESSION_COOKIE_NAME`,
+`SESSION_TTL_HOURS`, `COOKIE_SECURE`, `AUTH_MAX_FAILED_LOGINS`,
+`AUTH_LOCKOUT_MINUTES`, `AUTH_RATE_LIMIT_MAX`, `AUTH_REGISTER_LIMIT_MAX`,
+`BOOKING_RESPONSE_TIMEOUT_MINUTES`, `BOOKING_EXPIRY_CRON`.
 Secrets are **not** recorded here.
 
 ---
@@ -535,13 +568,14 @@ Secrets are **not** recorded here.
 
 - No migration tool — `schema.sql` is drop-and-recreate.
 - `seed.sql` is not idempotent; use `npm run db:reset`.
-- No rate limiting on login/register.
-- No refresh tokens or token denylist (logout is client-side).
 - Slots are date + label with no timezone conversion; fine for one city.
 - Numeric columns come back as strings from `pg`.
 - Tests are integration-only and depend on seed ids 2 and 3.
 - `admin.service.js` is large; constants are repeated.
-- Folder is not under git.
+- Git history starts at `e617b02`; commit after this upgrade if desired.
+
+Resolved on 2026-11-30: login/register rate limiting, account lockout, and
+server-side logout (sessions) are now implemented.
 
 Nothing here blocks the college deliverable.
 
@@ -570,3 +604,120 @@ Nothing here blocks the college deliverable.
 | `context/HANDOFF.md` | This document |
 | `context/` | All project docs grouped here (README, HANDOFF, API, ERD, DBMS notes) |
 | `HireATech_College_Project_Scope.md` | Original requirement, untouched |
+
+---
+
+## 15. 2026-11-30 — Session/cookie security upgrade
+
+Trigger: `context/TECHNICAL.md` was added. The user asked for only the main
+security/database items, explicitly deferring email/OTP and the rest.
+
+### Changed
+
+| Area | Before | After |
+|---|---|---|
+| Auth transport | JWT bearer header | random session token in an `httpOnly` cookie |
+| Session storage | stateless | `sessions` table; only SHA-256 hash stored |
+| Logout | client discards token | server deletes the row + clears cookie |
+| Brute force | none | 5 failed passwords → 15-minute account lockout (`429`) |
+| Endpoint flooding | none | per-IP limiter on login/register (`express-rate-limit`) |
+| DB tables | 12 | 13 (`sessions`) + `failed_login_attempts`, `locked_until` on `users` |
+| Dependencies | `jsonwebtoken` | removed; `express-rate-limit` added |
+
+### Kept deliberately
+
+- bcrypt password hashes (cost 10).
+- Role guards (`authenticate` + `authorize`) on every protected mount.
+- Parameterized SQL, partial unique index, snapshots, soft deletes, audit history.
+- CommonJS + feature-module layout (no folder restructure).
+
+### New/changed files
+
+- `database/schema.sql` — `sessions` table, users lockout columns, drop order.
+- `src/utils/session.js` — token generation, SHA-256 hash, cookie parsing/options.
+- `src/middleware/auth.js` — session lookup + user status re-check.
+- `src/middleware/rateLimit.js` — login/register limiters.
+- `src/jobs/sessionCleanup.job.js` — hourly expired-session purge.
+- `src/modules/auth/*` — login creates session + sets cookie; logout revokes.
+- `src/app.js` — CORS `credentials: true`.
+- `src/config/env.js` — session/auth env values; JWT config removed.
+- `tests/*` — suites send the cookie instead of a bearer token; new `auth.test.js`.
+- Docs: `README.md`, `API.md`, `ERD.md`, `DBMS_NOTES.md`, this file.
+
+### Verification
+
+- `npm run test:api` → **76/76 PASS** (18 admin, 22 technician, 23 bookings, 13 auth).
+- Manual limiter check (development mode): 50 login attempts allowed, 51st
+  returned `429` with `RateLimit: "50-in-15min"; r=0; t=...`.
+- `auth.test.js` confirms the raw token is absent from the JSON body and that the
+  DB stores a 64-character SHA-256 hash.
+
+### Frontend note
+
+Cross-origin requests must send credentials:
+
+```js
+fetch('http://localhost:4000/api/auth/login', {
+  method: 'POST',
+  credentials: 'include',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ email, password }),
+});
+```
+
+`CORS_ORIGIN` must list the exact frontend origin (default
+`http://localhost:5173`), and the server responds with
+`Access-Control-Allow-Credentials: true`.
+
+### Still intentionally out of scope (Candidate Upgrades)
+
+Email OTP login, password-reset emails, notifications table/endpoints, visit
+bookings, day-off auto-cancel, `pg_trgm`/`fuzzystrmatch` search, extra DB
+triggers, and the `server/src/...` + `db/00x.sql` folder convention from
+`TECHNICAL.md`. See Section 16 for the detailed upgrade roadmap.
+
+---
+
+## 16. Upcoming Upgrade Roadmap
+
+This section documents all planned upgrades and feature enhancements identified from `context/TECHNICAL.md` and codebase architectural reviews. **No code changes are to be executed until explicitly requested.**
+
+### Phase 1: Authentication & Communication Enhancements
+1. **Email OTP Verification & Password Reset**
+   - 2-step login: Password check followed by emailed 6-digit OTP (`otp_codes` table).
+   - Password reset flow using secure single-use OTP challenges.
+   - Integration with Nodemailer (Gmail app password / SMTP transport).
+
+### Phase 2: Search Engine & Catalog Upgrades
+2. **Trigram & Phonetic Search (`TECHNICAL.md` Section 8)**
+   - Enable Postgres extensions `pg_trgm` and `fuzzystrmatch`.
+   - `service_aliases` table to map search terms (e.g., "burst pipe" → "Pipe Leak Repair").
+   - Relevance ranking combining exact match, service alias match, trigram similarity, and Soundex phonetic distance.
+
+### Phase 3: Booking System & Technician Availability Extensions
+3. **Visit-Only Bookings**
+   - Support `visit` booking type in addition to `service` (charge visit fee without attaching a predefined service).
+   - Explicit `cancelled_by` audit column (`customer`, `technician`, `admin`, `system`).
+4. **Technician Day-Off System**
+   - `technician_days_off` table to let technicians mark specific calendar dates as unavailable.
+   - Automatic cancellation and customer notifications for any existing bookings falling on newly marked days off.
+
+### Phase 4: In-App Notifications
+5. **Notification System**
+   - `notifications` table storing real-time alerts per user.
+   - Same-transaction notification dispatch on booking creation, status changes, and cancellations.
+   - `GET /api/notifications` endpoint with unread counters and mark-as-read capability.
+
+### Phase 5: Privacy & Database-Level Enforcements
+6. **Contact Privacy Gating**
+   - Strict gating of technician/customer phone numbers; contact info revealed only after a booking status reaches `accepted`.
+7. **Database Triggers & Deep Constraints**
+   - Trigger-enforced maximum of 3 categories per technician profile.
+   - Trigger-enforced service-category consistency on offerings and bookings.
+
+### Phase 6: Architecture & Codebase Refactoring
+8. **Codebase Restructure & Migration Tools**
+   - Numbered SQL migration files (`database/migrations/001_...`).
+   - Centralized domain constants (`src/constants/`).
+   - Split oversized services (e.g. `admin.service.js`).
+
