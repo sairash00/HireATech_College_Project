@@ -14,7 +14,7 @@ const DETAIL_SELECT = `
          b.service_price_snapshot, b.visit_charge_snapshot, b.estimated_total,
          b.customer_note, b.created_at, b.expires_at,
          b.responded_at, b.started_at, b.completed_at,
-         b.cancelled_at, b.cancellation_reason,
+         b.cancelled_at, b.cancellation_reason, b.cancelled_by,
          tu.user_id AS technician_id, tu.full_name AS technician_name,
          tu.phone AS technician_phone, ta.area_name,
          s.service_name, c.category_name,
@@ -155,6 +155,7 @@ async function listMyBookings(customerId, query) {
     `SELECT b.booking_id, b.status, b.booking_date, b.slot,
             b.service_price_snapshot, b.visit_charge_snapshot, b.estimated_total,
             b.created_at, b.expires_at,
+            b.cancelled_at, b.cancelled_by, b.cancellation_reason,
             tu.user_id AS technician_id, tu.full_name AS technician_name,
             s.service_name, c.category_name,
             (SELECT r.review_id FROM reviews r WHERE r.booking_id = b.booking_id) AS review_id
@@ -225,9 +226,10 @@ async function cancelMyBooking(customerId, bookingId, reason) {
       `UPDATE bookings
           SET status = 'cancelled',
               cancelled_at = now(),
-              cancellation_reason = $2
+              cancellation_reason = $2,
+              cancelled_by = 'customer'
         WHERE booking_id = $1
-        RETURNING booking_id, status, cancelled_at, cancellation_reason`,
+        RETURNING booking_id, status, cancelled_at, cancellation_reason, cancelled_by`,
       [bookingId, finalReason],
     );
 

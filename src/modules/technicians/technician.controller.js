@@ -83,6 +83,15 @@ async function updateStatus(req, res) {
   res.json({ success: true, data: { booking } });
 }
 
+async function cancelBooking(req, res) {
+  const booking = await service.cancelBooking(
+    req.user.user_id,
+    Number(req.params.bookingId),
+    req.body.reason,
+  );
+  res.json({ success: true, data: { booking } });
+}
+
 async function getStats(req, res) {
   const stats = await service.getStats(req.user.user_id);
   res.json({ success: true, data: { stats } });
@@ -101,5 +110,6 @@ module.exports = {
   listBookings,
   respond,
   updateStatus,
+  cancelBooking,
   getStats,
 };

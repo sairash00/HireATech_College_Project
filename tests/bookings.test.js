@@ -145,6 +145,22 @@ async function login(email, password) {
     body: { reason: 'Plans changed' },
   });
   check('cancel pending booking', cancel.status === 200 && cancel.json.data.booking.status === 'cancelled');
+  check(
+    'customer cancellation records cancelled_by = customer',
+    cancel.json.data.booking.cancelled_by === 'customer',
+    JSON.stringify(cancel.json.data.booking),
+  );
+
+  const cancelledRow = await db.query(
+    'SELECT cancelled_by, cancellation_reason FROM bookings WHERE booking_id = $1',
+    [b1.booking_id],
+  );
+  check(
+    'cancelled_by is stored in the database',
+    cancelledRow.rows[0]?.cancelled_by === 'customer' &&
+      cancelledRow.rows[0]?.cancellation_reason === 'Plans changed',
+    JSON.stringify(cancelledRow.rows[0]),
+  );
 
   const recancel = await api(`/bookings/${b1.booking_id}/cancel`, {
     method: 'PATCH',
@@ -160,6 +176,16 @@ async function login(email, password) {
   });
   check('cancelled booking frees the slot', rebook.status === 201, JSON.stringify(rebook.json));
   const b2 = rebook.json.data.booking;
+
+  const liveRow = await db.query(
+    'SELECT cancelled_by FROM bookings WHERE booking_id = $1',
+    [b2.booking_id],
+  );
+  check(
+    'a live booking has no cancelled_by',
+    liveRow.rows[0]?.cancelled_by === null,
+    JSON.stringify(liveRow.rows[0]),
+  );
 
   // Review only after completion
   const earlyReview = await api(`/bookings/${b2.booking_id}/review`, {
@@ -241,6 +267,11 @@ async function login(email, password) {
   check(
     'lazy expiry on booking detail',
     lazy.status === 200 && lazy.json.data.booking.status === 'expired',
+  );
+  check(
+    'timeout records cancelled_by = system',
+    lazy.json.data.booking.cancelled_by === 'system',
+    JSON.stringify(lazy.json.data.booking),
   );
 
   // Cleanup

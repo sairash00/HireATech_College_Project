@@ -314,7 +314,7 @@ async function listBookings(query) {
   const { rows } = await db.query(
     `SELECT b.booking_id, b.status, b.booking_date, b.slot,
             b.estimated_total, b.created_at, b.expires_at,
-            b.cancellation_reason,
+            b.cancellation_reason, b.cancelled_by, b.cancelled_at,
             cu.user_id AS customer_id, cu.full_name AS customer_name,
             tu.user_id AS technician_id, tu.full_name AS technician_name,
             s.service_name, c.category_name
@@ -359,9 +359,10 @@ async function cancelBooking(adminId, bookingId, reason) {
       `UPDATE bookings
           SET status = 'cancelled',
               cancelled_at = now(),
-              cancellation_reason = $2
+              cancellation_reason = $2,
+              cancelled_by = 'admin'
         WHERE booking_id = $1
-        RETURNING booking_id, status, cancelled_at, cancellation_reason`,
+        RETURNING booking_id, status, cancelled_at, cancellation_reason, cancelled_by`,
       [bookingId, reason],
     );
 

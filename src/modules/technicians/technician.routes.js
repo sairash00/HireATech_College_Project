@@ -59,6 +59,12 @@ router.patch(
   validate,
   asyncHandler(controller.updateStatus),
 );
+router.patch(
+  '/bookings/:bookingId/cancel',
+  validation.cancelBooking,
+  validate,
+  asyncHandler(controller.cancelBooking),
+);
 router.get('/stats', asyncHandler(controller.getStats));
 
 module.exports = router;

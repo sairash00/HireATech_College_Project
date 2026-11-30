@@ -96,6 +96,7 @@ erDiagram
         timestamptz completed_at
         timestamptz cancelled_at
         text cancellation_reason
+        varchar cancelled_by "customer|technician|admin|system"
     }
 
     REVIEWS {
@@ -188,3 +189,6 @@ erDiagram
   (`faucet fitting` → *Bathroom Fitting Installation*). It is searched with the same
   keyword / trigram / phonetic rules as `services.service_name` and is backed by a
   GIN trigram index.
+- `bookings.cancelled_by` records who closed the booking (`customer`, `technician`,
+  `admin`, `system`). A `CHECK` constraint ties it to the status: `cancelled` /
+  `expired` bookings must name the actor, live bookings must not.

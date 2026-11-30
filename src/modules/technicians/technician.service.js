@@ -294,6 +294,7 @@ async function listBookings(technicianId, query) {
             b.service_price_snapshot, b.visit_charge_snapshot, b.estimated_total,
             b.customer_note, b.created_at, b.expires_at,
             b.responded_at, b.started_at, b.completed_at,
+            b.cancelled_at, b.cancelled_by, b.cancellation_reason,
             cu.user_id AS customer_id, cu.full_name AS customer_name, cu.phone AS customer_phone,
             s.service_name, c.category_name,
             (SELECT r.review_id FROM reviews r WHERE r.booking_id = b.booking_id) AS review_id
@@ -344,7 +345,12 @@ async function respondToBooking(technicianId, bookingId, action) {
 
     if (new Date(booking.expires_at) <= new Date()) {
       await client.query(
-        `UPDATE bookings SET status = 'expired' WHERE booking_id = $1`,
+        `UPDATE bookings
+            SET status = 'expired',
+                cancelled_at = now(),
+                cancellation_reason = 'Response timeout exceeded',
+                cancelled_by = 'system'
+          WHERE booking_id = $1`,
         [bookingId],
       );
       await client.query(
@@ -380,6 +386,52 @@ async function respondToBooking(technicianId, bookingId, action) {
     throw HttpError.conflict('This request has expired and can no longer be answered');
   }
   return result.booking;
+}
+
+/**
+ * Technician cancellation of an accepted booking.
+ *
+ * Per the booking state machine the technician may cancel while the job is
+ * still `accepted`; once it is `in_progress` the cancellation is an admin
+ * decision. `cancelled_by` records the actor.
+ */
+async function cancelBooking(technicianId, bookingId, reason) {
+  return db.withTransaction(async (client) => {
+    const { rows } = await client.query(
+      `SELECT booking_id, status FROM bookings
+        WHERE booking_id = $1 AND technician_id = $2
+        FOR UPDATE`,
+      [bookingId, technicianId],
+    );
+    const booking = rows[0];
+    if (!booking) throw HttpError.notFound('Booking not found');
+    if (booking.status !== 'accepted') {
+      throw HttpError.badRequest(
+        `Only accepted bookings can be cancelled by the technician (current: ${booking.status})`,
+      );
+    }
+
+    const finalReason = reason || 'Cancelled by technician';
+    const updated = await client.query(
+      `UPDATE bookings
+          SET status = 'cancelled',
+              cancelled_at = now(),
+              cancellation_reason = $2,
+              cancelled_by = 'technician'
+        WHERE booking_id = $1
+        RETURNING booking_id, status, cancelled_at, cancellation_reason, cancelled_by`,
+      [bookingId, finalReason],
+    );
+
+    await client.query(
+      `INSERT INTO booking_status_history
+         (booking_id, changed_by, old_status, new_status, reason)
+       VALUES ($1, $2, $3, 'cancelled', $4)`,
+      [bookingId, technicianId, booking.status, finalReason],
+    );
+
+    return updated.rows[0];
+  });
 }
 
 const TRANSITIONS = {
@@ -457,6 +509,7 @@ module.exports = {
   setSchedule,
   listBookings,
   respondToBooking,
+  cancelBooking,
   updateJobStatus,
   getStats,
 };

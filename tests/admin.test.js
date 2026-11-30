@@ -164,6 +164,21 @@ async function api(path, { method = 'GET', token, body } = {}) {
     body: { reason: 'Customer requested via phone' },
   });
   check('admin cancels booking', cancel.status === 200 && cancel.json.data.booking.status === 'cancelled');
+  check(
+    'admin cancellation records cancelled_by = admin',
+    cancel.json.data.booking.cancelled_by === 'admin',
+    JSON.stringify(cancel.json.data.booking),
+  );
+
+  const adminCancelled = await db.query(
+    'SELECT cancelled_by FROM bookings WHERE booking_id = $1',
+    [bookingId],
+  );
+  check(
+    'admin cancelled_by stored in the database',
+    adminCancelled.rows[0]?.cancelled_by === 'admin',
+    JSON.stringify(adminCancelled.rows[0]),
+  );
 
   const history = await db.query(
     `SELECT old_status, new_status, reason, changed_by

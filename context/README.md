@@ -4,9 +4,9 @@ Express 5 + PostgreSQL backend for the HireATech home-services marketplace
 (Birtamod, Jhapa). Scope source:
 [`HireATech_College_Project_Scope.md`](../HireATech_College_Project_Scope.md).
 
-> **Status: backend complete.** 47 endpoints across 6 modules, 94/94 integration
+> **Status: backend complete.** 48 endpoints across 6 modules, 104/104 integration
 > checks passing (session-cookie auth, role guards, rate limiting, lockout,
-> fuzzy + phonetic search).
+> fuzzy + phonetic search, cancellation audit).
 > Frontend is intentionally out of scope for this repository.
 >
 > College prototype only: no payments, no chat, no maps, no native app.
@@ -21,7 +21,7 @@ Express 5 + PostgreSQL backend for the HireATech home-services marketplace
 | Roles | `customer`, `technician`, `admin` guards on every protected route |
 | Admin | user status management, technician approve/reject/suspend, category CRUD, service CRUD, booking oversight, audited cancellation, dashboard stats |
 | Catalog | areas, categories, services, ranked fuzzy search (exact → alias → keyword → phonetic → typo), category/service/area/price filters, pagination, public technician profile |
-| Technician | profile + visit charge, up to 3 categories, offerings/prices, weekly schedule, incoming requests, accept/reject, start/complete, stats |
+| Technician | profile + visit charge, up to 3 categories, offerings/prices, weekly schedule, incoming requests, accept/reject, start/complete, cancel an accepted job, stats |
 | Customer | booking creation, own booking list/detail, cancel rules, review completed bookings |
 | Reviews | one per completed booking, 1–5 rating, public list with average |
 | Database | 14 tables, constraints, indexes, triggers, view, audit history, seed data, `pg_trgm` + `fuzzystrmatch` search extensions |
@@ -216,7 +216,7 @@ Full contract with request bodies and responses: [`API.md`](./API.md).
 | `/api/auth` | auth | public + session cookie | 6 |
 | `/api/catalog` | catalog | public | 5 |
 | `/api/admin` | admin | session + admin | 15 |
-| `/api/technician` | technician | session + technician | 13 |
+| `/api/technician` | technician | session + technician | 14 |
 | `/api/bookings` | bookings | session + customer | 5 |
 | `/api/reviews` | reviews | public | 1 |
 
@@ -246,6 +246,20 @@ pending ──accept──> accepted ──start──> in_progress ──comple
 
 Every transition is written to `booking_status_history` with the actor and reason
 (where applicable).
+
+### Who closed the booking
+
+A closed booking always names the actor in `bookings.cancelled_by`:
+
+| `cancelled_by` | Set by |
+|---|---|
+| `customer` | `PATCH /api/bookings/:id/cancel` |
+| `technician` | `PATCH /api/technician/bookings/:id/cancel` (accepted jobs only) |
+| `admin` | `PATCH /api/admin/bookings/:id/cancel` |
+| `system` | response timeout / automatic cancellation |
+
+A `CHECK` constraint keeps the column consistent with the status: `cancelled`
+and `expired` bookings must name the actor, live bookings must have `NULL`.
 
 ### Double-booking prevention
 
@@ -336,12 +350,12 @@ it up.
 
 | Suite | Covers | Checks |
 |---|---|---|
-| `admin.test.js` | approval flow, catalog CRUD, user status, audited cancellation | 18 |
-| `technician.test.js` | profile, max-3 categories, offerings, schedule, job progression, expiry | 22 |
-| `bookings.test.js` | create, 409 double-booking, snapshots, cancel rules, reviews, lazy expiry | 23 |
+| `admin.test.js` | approval flow, catalog CRUD, user status, audited cancellation | 20 |
+| `technician.test.js` | profile, max-3 categories, offerings, schedule, job progression, technician cancellation, expiry | 26 |
+| `bookings.test.js` | create, 409 double-booking, snapshots, cancel rules, reviews, lazy expiry | 27 |
 | `auth.test.js` | registration, bcrypt hash, session cookie, logout revocation, lockout | 13 |
 | `catalog.test.js` | ranked fuzzy search: exact, alias, keyword, phonetic, typo, injection | 18 |
-| **Total** | | **94** |
+| **Total** | | **104** |
 
 ---
 

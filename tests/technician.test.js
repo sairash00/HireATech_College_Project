@@ -227,10 +227,62 @@ async function insertBooking({ expiresAt, slot = 'morning', date = '2026-12-28',
   check('expired request cannot be accepted', expired.status === 409, JSON.stringify(expired.json));
   const expiredRow = await db.query('SELECT status FROM bookings WHERE booking_id = $1', [expiredId]);
   check('expired request marked expired', expiredRow.rows[0].status === 'expired');
+  check(
+    'expired request records cancelled_by = system',
+    expiredRow.rows[0].status === 'expired' &&
+      (await db.query('SELECT cancelled_by FROM bookings WHERE booking_id = $1', [expiredId]))
+        .rows[0].cancelled_by === 'system',
+  );
+
+  // Technician cancellation of an accepted booking
+  const cancelId = await insertBooking({
+    expiresAt: new Date(Date.now() + 3600_000),
+    date: '2026-12-29',
+  });
+  await api(`/technician/bookings/${cancelId}/respond`, {
+    method: 'PATCH',
+    token: tech,
+    body: { action: 'accept' },
+  });
+  const cancelAccepted = await api(`/technician/bookings/${cancelId}/cancel`, {
+    method: 'PATCH',
+    token: tech,
+    body: { reason: 'Not available on that day' },
+  });
+  check(
+    'technician cancels an accepted booking',
+    cancelAccepted.status === 200 &&
+      cancelAccepted.json.data.booking.status === 'cancelled' &&
+      cancelAccepted.json.data.booking.cancelled_by === 'technician',
+    JSON.stringify(cancelAccepted.json),
+  );
+
+  const cancelRow = await db.query(
+    'SELECT cancelled_by, cancellation_reason FROM bookings WHERE booking_id = $1',
+    [cancelId],
+  );
+  check(
+    'technician cancelled_by stored in the database',
+    cancelRow.rows[0]?.cancelled_by === 'technician' &&
+      cancelRow.rows[0]?.cancellation_reason === 'Not available on that day',
+    JSON.stringify(cancelRow.rows[0]),
+  );
+
+  // A pending request cannot be cancelled by the technician (it is answered)
+  const pendingId = await insertBooking({
+    expiresAt: new Date(Date.now() + 3600_000),
+    date: '2026-12-30',
+  });
+  const cancelPending = await api(`/technician/bookings/${pendingId}/cancel`, {
+    method: 'PATCH',
+    token: tech,
+    body: { reason: 'Changed my mind' },
+  });
+  check('technician cannot cancel a pending booking', cancelPending.status === 400);
 
   // Cleanup
   await db.query('DELETE FROM bookings WHERE booking_id = ANY($1::int[])', [
-    [bookingId, expiredId],
+    [bookingId, expiredId, cancelId, pendingId],
   ]);
   await db.query(
     `DELETE FROM technician_services WHERE technician_id = 2 AND service_id IN (4,5)`,

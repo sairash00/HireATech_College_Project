@@ -14,10 +14,11 @@
 | Item | State |
 |---|---|
 | Backend scope | **Complete** (no frontend in this repo) |
-| Endpoints | **47** across 6 modules + health/root |
+| Endpoints | **48** across 6 modules + health/root |
 | Auth | **Server-side sessions + httpOnly cookie** (switched from JWT on 2026-11-30) |
 | Search | **Fuzzy + phonetic** (`pg_trgm` + `fuzzystrmatch`), added 2026-11-30 |
-| Integration tests | **94/94 passing** (`npm run test:api`) |
+| Cancellation audit | **`bookings.cancelled_by`** (`customer`/`technician`/`admin`/`system`), added 2026-11-30 |
+| Integration tests | **104/104 passing** (`npm run test:api`) |
 | Final smoke check | **51/51 passing** (routes, auth, tokens, guards, headers, DB objects) |
 | Database | PostgreSQL 16, database `hireatech`, 14 tables, schema + seed applied |
 | PostgreSQL service | Running and **enabled at boot** |
@@ -94,9 +95,9 @@ These were the actual requests, in order. Future sessions should respect them.
 13. **Implement the remaining `TECHNICAL.md` features — one section at a time.**
     - "deliver one feature per section… update the context docs after each
       section and test the affected endpoints"
-    → Section 1 (search) delivered on 2026-11-30 — see Section 17. Sections 2
-      (`cancelled_by`) and 3 (phone/landmark privacy gating) follow.
-
+    → Section 1 (search) delivered on 2026-11-30 — see Section 17. Section 2
+      (`cancelled_by`) delivered on 2026-11-30 — see Section 18. Section 3
+      (phone/landmark privacy gating) follows.
 ---
 
 ## 3. Decisions and deviations from the original scope
@@ -202,7 +203,7 @@ Added `npm run test:api`.
 
 ## 5. What was built (inventory)
 
-### 5.1 Modules and endpoints (47 total)
+### 5.1 Modules and endpoints (48 total)
 
 | Mount | Module | Auth | Count | Key capabilities |
 |---|---|---|---|---|
@@ -210,7 +211,7 @@ Added `npm run test:api`.
 | `/api/auth` | auth | public + session cookie | 6 | register customer/technician, login, logout, me, edit me |
 | `/api/catalog` | catalog | public | 5 | areas, categories, services, technician search/detail |
 | `/api/admin` | admin | admin | 15 | users, approvals, category/service CRUD, bookings, stats |
-| `/api/technician` | technicians | technician | 13 | profile, categories, offerings, schedule, requests, stats |
+| `/api/technician` | technicians | technician | 14 | profile, categories, offerings, schedule, requests, cancel, stats |
 | `/api/bookings` | bookings | customer | 5 | create, list, detail, cancel, review |
 | `/api/reviews` | reviews | public | 1 | paginated reviews + average |
 
@@ -285,6 +286,9 @@ Key points:
   carries `price`.
 - `bookings` stores `service_price_snapshot`, `visit_charge_snapshot`,
   `estimated_total`, `expires_at`, and lifecycle timestamps.
+- `bookings.cancelled_by` records who closed the booking
+  (`customer`/`technician`/`admin`/`system`), enforced against the status by a
+  `CHECK` constraint.
 - **Partial unique index** is the concurrency guard:
   ```sql
   CREATE UNIQUE INDEX uq_bookings_active_slot
@@ -326,7 +330,7 @@ pending ──accept──> accepted ──start──> in_progress ──comple
 | Duplicate slot insert (direct SQL) | SQLSTATE `23505` PASS |
 | Expiry sweep on past `expires_at` | status `expired` PASS |
 
-### 7.2 `tests/admin.test.js` — 18/18 PASS
+### 7.2 `tests/admin.test.js` — 20/20 PASS
 
 1. admin login
 2. admin stats
@@ -344,10 +348,12 @@ pending ──accept──> accepted ──start──> in_progress ──comple
 14. admin cannot suspend self
 15. cancel requires reason
 16. admin cancels booking
-17. cancellation audited in history
-18. cannot cancel twice
+17. admin cancellation records cancelled_by = admin
+18. admin cancelled_by stored in the database
+19. cancellation audited in history
+20. cannot cancel twice
 
-### 7.3 `tests/technician.test.js` — 22/22 PASS
+### 7.3 `tests/technician.test.js` — 26/26 PASS
 
 1. technician login
 2. get own profile
@@ -371,8 +377,12 @@ pending ──accept──> accepted ──start──> in_progress ──comple
 20. technician stats
 21. expired request cannot be accepted
 22. expired request marked expired
+23. expired request records cancelled_by = system
+24. technician cancels an accepted booking
+25. technician cancelled_by stored in the database
+26. technician cannot cancel a pending booking
 
-### 7.4 `tests/bookings.test.js` — 23/23 PASS
+### 7.4 `tests/bookings.test.js` — 27/27 PASS
 
 1. seed offering available
 2. technician blocked from customer bookings
@@ -387,16 +397,20 @@ pending ──accept──> accepted ──start──> in_progress ──comple
 11. list own bookings
 12. booking detail includes history
 13. cancel pending booking
-14. cannot cancel twice
-15. cancelled booking frees the slot
-16. cannot review a pending booking
-17. job completed
-18. review completed booking
-19. one review per booking
-20. rating must be 1-5
-21. public reviews list with average
-22. completed booking cannot be cancelled
-23. lazy expiry on booking detail
+14. customer cancellation records cancelled_by = customer
+15. cancelled_by is stored in the database
+16. cannot cancel twice
+17. cancelled booking frees the slot
+18. a live booking has no cancelled_by
+19. cannot review a pending booking
+20. job completed
+21. review completed booking
+22. one review per booking
+23. rating must be 1-5
+24. public reviews list with average
+25. completed booking cannot be cancelled
+26. lazy expiry on booking detail
+27. timeout records cancelled_by = system
 
 ### 7.5 `tests/auth.test.js` — 13/13 PASS
 1. register customer
@@ -447,7 +461,7 @@ npm run test:api
 - Suites log in once and reuse the returned `Set-Cookie` value as their auth header.
 - Suites create their own rows and clean them up; the seeded technician (id 2)
   and customer (id 3) are reused and restored.
-- Final line: `ALL TESTS PASSED` (**94/94**).
+- Final line: `ALL TESTS PASSED` (**104/104**).
 
 ### 7.8 Final end-to-end smoke — 51/51 PASS
 
@@ -732,7 +746,7 @@ This section documents all planned upgrades and feature enhancements identified 
 ### Phase 3: Booking System & Technician Availability Extensions
 3. **Visit-Only Bookings**
    - Support `visit` booking type in addition to `service` (charge visit fee without attaching a predefined service).
-   - Explicit `cancelled_by` audit column (`customer`, `technician`, `admin`, `system`).
+   - Explicit `cancelled_by` audit column (`customer`, `technician`, `admin`, `system`) — ✅ **delivered 2026-11-30**, see Section 18.
 4. **Technician Day-Off System**
    - `technician_days_off` table to let technicians mark specific calendar dates as unavailable.
    - Automatic cancellation and customer notifications for any existing bookings falling on newly marked days off.
@@ -835,4 +849,94 @@ Two implementation details that are easy to get wrong:
 `database/schema.sql` is still drop-and-recreate, so the schema change requires
 `npm run db:setup` on a fresh machine. The extensions are created by the
 script, so no manual `CREATE EXTENSION` is needed anymore.
+
+---
+
+## 18. 2026-11-30 — `cancelled_by` audit column (TECHNICAL.md section 6)
+
+Second section of the same delivery: every closed booking now names the actor
+that closed it.
+
+### Changed
+
+| Area | Before | After |
+|---|---|---|
+| `bookings` | `cancelled_at`, `cancellation_reason` | plus `cancelled_by` (`customer|technician|admin|system`) |
+| DB rule | none | `CHECK` that ties `cancelled_by`/`cancelled_at` to the status |
+| Customer cancel | reason only | also sets `cancelled_by = 'customer'` |
+| Admin cancel | reason only | also sets `cancelled_by = 'admin'` |
+| Timeout (cron + lazy + accept path) | status only | sets `cancelled_by = 'system'`, `cancelled_at`, reason |
+| Technician cancel | **did not exist** | new `PATCH /api/technician/bookings/:bookingId/cancel` → `cancelled_by = 'technician'` |
+| Endpoints | 47 | 48 |
+
+### The constraint
+
+```sql
+cancelled_by VARCHAR(20)
+  CHECK (cancelled_by IN ('customer', 'technician', 'admin', 'system')),
+CONSTRAINT bookings_cancelled_by_matches_status
+  CHECK (
+    (status IN ('cancelled', 'expired') AND cancelled_by IS NOT NULL AND cancelled_at IS NOT NULL)
+    OR
+    (status NOT IN ('cancelled', 'expired') AND cancelled_by IS NULL AND cancelled_at IS NULL)
+  )
+```
+
+It is a cross-column `CHECK`, so the database refuses a cancelled booking
+without an actor and refuses a live booking that claims one. Verified directly:
+
+```
+ERROR: new row for relation "bookings" violates check constraint
+       "bookings_cancelled_by_matches_status"      -- cancelled, cancelled_by = NULL
+ERROR: new row for relation "bookings" violates check constraint
+       "bookings_cancelled_by_matches_status"      -- pending,  cancelled_by = 'customer'
+```
+
+### Why a technician cancel endpoint was added
+
+`cancelled_by` has four values, but the API only had three ways to close a
+booking (customer, admin, timeout). `TECHNICAL.md` §6 allows
+`accepted → cancelled` by the technician, so the endpoint was added to make the
+`technician` value reachable and to complete the state machine:
+
+- only an `accepted` booking can be cancelled by the technician (`400`
+  otherwise — a `pending` request is answered, an `in_progress` job needs an
+  admin),
+- row locking (`FOR UPDATE`), history row, slot released.
+
+### Where the value comes from
+
+| Path | `cancelled_by` |
+|---|---|
+| `PATCH /api/bookings/:id/cancel` | `customer` |
+| `PATCH /api/technician/bookings/:id/cancel` | `technician` |
+| `PATCH /api/admin/bookings/:id/cancel` | `admin` |
+| expiry sweep, lazy expiry, accept-after-timeout | `system` |
+| future day-off / suspension auto-cancel | `system` |
+
+`cancelled_by` is exposed in the customer booking list + detail, the technician
+booking list and the admin booking list.
+
+### Files
+
+- `database/schema.sql` — `cancelled_by` column + the status/actor `CHECK`.
+- `src/modules/bookings/bookings.service.js` — customer cancel, list, detail.
+- `src/modules/bookings/booking.expiry.service.js` — system timeouts.
+- `src/modules/admin/admin.service.js` — admin cancel + booking list.
+- `src/modules/technicians/technician.service.js` — technician cancel (new),
+  expiry branch, booking list.
+- `src/modules/technicians/technician.{routes,controller,validation}.js` —
+  new `PATCH /bookings/:bookingId/cancel` route.
+- Tests: `tests/admin.test.js`, `tests/technician.test.js`,
+  `tests/bookings.test.js` (10 new checks).
+- Docs: `context/API.md`, `context/README.md`, `context/ERD.md`,
+  `context/DBMS_NOTES.md`, this file.
+
+### Verification
+
+- `npm run db:setup` — schema + seed apply cleanly with the new constraint.
+- `npm run test:api` → **104/104 PASS** (20 admin, 26 technician, 27 bookings,
+  13 auth, 18 catalog).
+- Database back in seed state after the run (`users=3, bookings=0, reviews=0`).
+
 

@@ -308,7 +308,8 @@ Soft delete (`is_active = false`).
 Filters: `status`, `technician_id`, `customer_id`, `from`, `to` (dates),
 `page`, `limit`.
 
-Rows include customer/technician names, service, category, totals and timestamps.
+Rows include customer/technician names, service, category, totals and timestamps,
+plus `cancellation_reason`, `cancelled_by` and `cancelled_at`.
 
 ### PATCH /admin/bookings/:bookingId/cancel
 
@@ -317,8 +318,9 @@ Rows include customer/technician names, service, category, totals and timestamps
 ```
 
 `reason` is required (3–500 chars). Only `pending`, `accepted` or `in_progress`
-bookings can be cancelled. Uses row locking, sets `cancelled_at`, and writes a
-`booking_status_history` row with the admin id and reason.
+bookings can be cancelled. Uses row locking, sets `cancelled_at`,
+`cancelled_by = "admin"`, and writes a `booking_status_history` row with the
+admin id and reason.
 
 ### GET /admin/stats
 
@@ -412,7 +414,8 @@ rejected (`400`); invalid slots or days fail validation (`422`).
 ### GET /technician/bookings
 
 Filters: `status`, `page`, `limit`. Includes customer name/phone, service,
-category, snapshots, totals, timestamps, and `review_id` when reviewed.
+category, snapshots, totals, timestamps, `cancelled_by` / `cancelled_at` /
+`cancellation_reason` for closed bookings, and `review_id` when reviewed.
 
 ### PATCH /technician/bookings/:bookingId/respond
 
@@ -439,6 +442,21 @@ cancel at the same instant.
 `complete`: `in_progress → completed` (sets `completed_at`).
 
 Any other source status returns `400`. Both transitions write history.
+
+### PATCH /technician/bookings/:bookingId/cancel
+
+```json
+{ "reason": "Not available on that day" }
+```
+
+`reason` optional (3–500 chars when provided), default
+`"Cancelled by technician"`.
+
+- Allowed only while the booking is `accepted`; `400` for every other status
+  (a `pending` request is answered with `respond`, an `in_progress` job can only
+  be cancelled by an admin).
+- Sets `cancelled_at`, `cancelled_by = "technician"`, writes history and frees
+  the slot.
 
 ### GET /technician/stats
 
@@ -503,8 +521,24 @@ Own booking only (`404` otherwise). Applies lazy expiry, and includes a
 
 - Allowed only while `pending` or `accepted`; `400` for `in_progress`,
   `completed`, `cancelled`, `rejected`, `expired`.
-- Sets `cancelled_at`, `cancellation_reason`, writes history, and frees the slot.
+- Sets `cancelled_at`, `cancellation_reason`, `cancelled_by = "customer"`,
+  writes history, and frees the slot.
 - Expired pending bookings are expired first, then rejected.
+
+#### `cancelled_by`
+
+Every booking that is closed carries the actor that closed it:
+
+| `cancelled_by` | Meaning |
+|---|---|
+| `customer` | the customer cancelled it (`PATCH /bookings/:id/cancel`) |
+| `technician` | the technician cancelled an accepted job (`PATCH /technician/bookings/:id/cancel`) |
+| `admin` | an admin cancelled it (`PATCH /admin/bookings/:id/cancel`) |
+| `system` | nobody acted — the response timeout expired the booking (or an automatic cancellation such as a day off) |
+
+The column is `NULL` while the booking is still live (`pending`, `accepted`,
+`in_progress`, `completed`, `rejected`); a database `CHECK` constraint keeps
+that invariant, so a cancelled booking can never be missing its actor.
 
 ### POST /bookings/:bookingId/review
 

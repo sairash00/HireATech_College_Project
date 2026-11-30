@@ -239,8 +239,23 @@ CREATE TABLE bookings (
   completed_at            TIMESTAMPTZ,
   cancelled_at            TIMESTAMPTZ,
   cancellation_reason     TEXT,
+  -- Who closed the booking (context/TECHNICAL.md section 6):
+  -- customer / technician / admin / system (timeout or automatic cancellation).
+  cancelled_by            VARCHAR(20)
+                          CHECK (cancelled_by IN ('customer', 'technician', 'admin', 'system')),
   created_at              TIMESTAMPTZ NOT NULL DEFAULT now(),
-  updated_at              TIMESTAMPTZ NOT NULL DEFAULT now()
+  updated_at              TIMESTAMPTZ NOT NULL DEFAULT now(),
+  -- A closed booking must always say who closed it; a live one must not.
+  CONSTRAINT bookings_cancelled_by_matches_status
+    CHECK (
+      (status IN ('cancelled', 'expired')
+        AND cancelled_by IS NOT NULL
+        AND cancelled_at IS NOT NULL)
+      OR
+      (status NOT IN ('cancelled', 'expired')
+        AND cancelled_by IS NULL
+        AND cancelled_at IS NULL)
+    )
 );
 
 -- Double-booking protection:

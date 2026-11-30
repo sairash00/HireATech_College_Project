@@ -26,7 +26,8 @@
   `(technician_id, service_id)`, `(technician_id, day_of_week, slot)`,
   `(service_id, alias)`, `reviews.booking_id`, `sessions.token_hash`.
 - **CHECK**: role, account status, approval status, booking status, slot,
-  day 1–7, rating 1–5, non-negative prices, non-negative failed login count.
+  day 1–7, rating 1–5, non-negative prices, non-negative failed login count,
+  `bookings.cancelled_by` actor and the status/actor consistency rule.
 - **Partial unique index** for double-booking — the interesting one.
 - **Security by hashing**: `users.password_hash` is bcrypt; `sessions.token_hash`
   is SHA-256 of the random cookie token (the raw token is never stored).
@@ -122,13 +123,34 @@ The whole term is always bound as a parameter (`$1`), so a search string is
 never concatenated into SQL.
 
 ## Session security
-
 - Login generates a random 256-bit token, stores only its SHA-256 hash, and sends
   the token as an `httpOnly`, `SameSite=Lax` cookie (Secure in production).
 - Every authenticated request joins `sessions` to `users`; logout deletes the row,
   so revocation is immediate. Expired rows are deleted lazily and by an hourly job.
 - Five failed passwords set `users.locked_until` (15 minutes); login and register
   endpoints also have per-IP rate limits.
+
+## Who closed the booking (`cancelled_by`)
+
+A booking can end because of an action or because of a timeout, so the actor is
+stored explicitly instead of being guessed from `booking_status_history`:
+
+```sql
+cancelled_by VARCHAR(20)
+  CHECK (cancelled_by IN ('customer', 'technician', 'admin', 'system')),
+CONSTRAINT bookings_cancelled_by_matches_status
+  CHECK (
+    (status IN ('cancelled', 'expired') AND cancelled_by IS NOT NULL AND cancelled_at IS NOT NULL)
+    OR
+    (status NOT IN ('cancelled', 'expired') AND cancelled_by IS NULL AND cancelled_at IS NULL)
+  )
+```
+
+The second constraint is the interesting one: it is a *cross-column* check, so
+the database itself refuses a cancelled booking without an actor and refuses a
+live booking that claims one. Every `UPDATE` that closes a booking has to set
+`cancelled_by`, `cancelled_at` and the reason together — that is why the expiry
+sweep records `system` instead of silently flipping the status.
 
 ## View
 

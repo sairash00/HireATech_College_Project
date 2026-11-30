@@ -79,6 +79,11 @@ const updateStatus = [
   body('action').isIn(['start', 'complete']).withMessage('action must be start or complete'),
 ];
 
+const cancelBooking = [
+  bookingIdParam,
+  body('reason').optional({ values: 'falsy' }).isString().isLength({ min: 3, max: 500 }),
+];
+
 module.exports = {
   updateProfile,
   setCategories,
@@ -88,4 +93,5 @@ module.exports = {
   listBookings,
   respond,
   updateStatus,
+  cancelBooking,
 };
