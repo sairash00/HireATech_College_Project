@@ -84,6 +84,122 @@ INSERT INTO services (category_id, service_name, description) VALUES
   ((SELECT category_id FROM categories WHERE category_name = 'Painting'), 'Wood Polish / Varnish', 'Furniture and door polishing');
 
 -- ---------------------------------------------------------------------------
+-- Service aliases (search words customers actually type).
+-- "faucet fitting" must find the tap services, "burst pipe" the pipe repair, etc.
+-- ---------------------------------------------------------------------------
+INSERT INTO service_aliases (service_id, alias) VALUES
+  -- Plumbing
+  ((SELECT service_id FROM services WHERE service_name = 'Leaking Tap Repair'), 'faucet fitting'),
+  ((SELECT service_id FROM services WHERE service_name = 'Leaking Tap Repair'), 'tap fitting'),
+  ((SELECT service_id FROM services WHERE service_name = 'Leaking Tap Repair'), 'tap installation'),
+  ((SELECT service_id FROM services WHERE service_name = 'Leaking Tap Repair'), 'leaking faucet'),
+  ((SELECT service_id FROM services WHERE service_name = 'Leaking Tap Repair'), 'water tap repair'),
+  ((SELECT service_id FROM services WHERE service_name = 'Pipe Leak Repair'), 'burst pipe'),
+  ((SELECT service_id FROM services WHERE service_name = 'Pipe Leak Repair'), 'pipe burst'),
+  ((SELECT service_id FROM services WHERE service_name = 'Pipe Leak Repair'), 'pipe fitting repair'),
+  ((SELECT service_id FROM services WHERE service_name = 'Pipe Leak Repair'), 'water pipe leakage'),
+  ((SELECT service_id FROM services WHERE service_name = 'Toilet Repair'), 'commode repair'),
+  ((SELECT service_id FROM services WHERE service_name = 'Toilet Repair'), 'flush repair'),
+  ((SELECT service_id FROM services WHERE service_name = 'Toilet Repair'), 'toilet flush'),
+  ((SELECT service_id FROM services WHERE service_name = 'Toilet Repair'), 'seat replacement'),
+  ((SELECT s.service_id FROM services s JOIN categories c ON c.category_id = s.category_id
+     WHERE s.service_name = 'Water Tank Cleaning' AND c.category_name = 'Plumbing'), 'overhead tank cleaning'),
+  ((SELECT s.service_id FROM services s JOIN categories c ON c.category_id = s.category_id
+     WHERE s.service_name = 'Water Tank Cleaning' AND c.category_name = 'Plumbing'), 'tank cleaning'),
+  ((SELECT s.service_id FROM services s JOIN categories c ON c.category_id = s.category_id
+     WHERE s.service_name = 'Water Tank Cleaning' AND c.category_name = 'Plumbing'), 'water tank wash'),
+  ((SELECT service_id FROM services WHERE service_name = 'Drain Unclogging'), 'blocked drain'),
+  ((SELECT service_id FROM services WHERE service_name = 'Drain Unclogging'), 'drain blockage'),
+  ((SELECT service_id FROM services WHERE service_name = 'Drain Unclogging'), 'pipe unclogging'),
+  ((SELECT service_id FROM services WHERE service_name = 'Drain Unclogging'), 'sink unclogging'),
+  ((SELECT service_id FROM services WHERE service_name = 'Bathroom Fitting Installation'), 'bathroom fixtures'),
+  ((SELECT service_id FROM services WHERE service_name = 'Bathroom Fitting Installation'), 'faucet installation'),
+  ((SELECT service_id FROM services WHERE service_name = 'Bathroom Fitting Installation'), 'shower installation'),
+  ((SELECT service_id FROM services WHERE service_name = 'Bathroom Fitting Installation'), 'tap fitting'),
+
+  -- Electrical
+  ((SELECT service_id FROM services WHERE service_name = 'Switch / Socket Repair'), 'plug point repair'),
+  ((SELECT service_id FROM services WHERE service_name = 'Switch / Socket Repair'), 'socket repair'),
+  ((SELECT service_id FROM services WHERE service_name = 'Switch / Socket Repair'), 'switchboard repair'),
+  ((SELECT service_id FROM services WHERE service_name = 'Ceiling Fan Installation'), 'ceiling fan repair'),
+  ((SELECT service_id FROM services WHERE service_name = 'Ceiling Fan Installation'), 'fan fitting'),
+  ((SELECT service_id FROM services WHERE service_name = 'Ceiling Fan Installation'), 'fan installation'),
+  ((SELECT service_id FROM services WHERE service_name = 'Light Fixture Installation'), 'bulb replacement'),
+  ((SELECT service_id FROM services WHERE service_name = 'Light Fixture Installation'), 'light installation'),
+  ((SELECT service_id FROM services WHERE service_name = 'Light Fixture Installation'), 'tubelight fitting'),
+  ((SELECT service_id FROM services WHERE service_name = 'Wiring Repair'), 'cable fault repair'),
+  ((SELECT service_id FROM services WHERE service_name = 'Wiring Repair'), 'electrical wiring'),
+  ((SELECT service_id FROM services WHERE service_name = 'Wiring Repair'), 'wire repair'),
+  ((SELECT service_id FROM services WHERE service_name = 'Inverter / UPS Setup'), 'inverter installation'),
+  ((SELECT service_id FROM services WHERE service_name = 'Inverter / UPS Setup'), 'power backup'),
+  ((SELECT service_id FROM services WHERE service_name = 'Inverter / UPS Setup'), 'ups installation'),
+  ((SELECT service_id FROM services WHERE service_name = 'MCB / Fuse Replacement'), 'breaker repair'),
+  ((SELECT service_id FROM services WHERE service_name = 'MCB / Fuse Replacement'), 'fuse replacement'),
+  ((SELECT service_id FROM services WHERE service_name = 'MCB / Fuse Replacement'), 'mcb replacement'),
+
+  -- Carpentry
+  ((SELECT service_id FROM services WHERE service_name = 'Door Repair'), 'door fixing'),
+  ((SELECT service_id FROM services WHERE service_name = 'Door Repair'), 'door hinge repair'),
+  ((SELECT service_id FROM services WHERE service_name = 'Door Repair'), 'lock repair'),
+  ((SELECT service_id FROM services WHERE service_name = 'Window Repair'), 'glass fitting'),
+  ((SELECT service_id FROM services WHERE service_name = 'Window Repair'), 'window fixing'),
+  ((SELECT service_id FROM services WHERE service_name = 'Window Repair'), 'window latch repair'),
+  ((SELECT service_id FROM services WHERE service_name = 'Furniture Assembly'), 'bed assembly'),
+  ((SELECT service_id FROM services WHERE service_name = 'Furniture Assembly'), 'furniture fitting'),
+  ((SELECT service_id FROM services WHERE service_name = 'Furniture Assembly'), 'table assembly'),
+  ((SELECT service_id FROM services WHERE service_name = 'Shelf Installation'), 'rack installation'),
+  ((SELECT service_id FROM services WHERE service_name = 'Shelf Installation'), 'shelf fitting'),
+  ((SELECT service_id FROM services WHERE service_name = 'Shelf Installation'), 'wall shelf'),
+  ((SELECT service_id FROM services WHERE service_name = 'Lock Installation'), 'door lock fitting'),
+  ((SELECT service_id FROM services WHERE service_name = 'Lock Installation'), 'lock fitting'),
+  ((SELECT service_id FROM services WHERE service_name = 'Lock Installation'), 'new lock installation'),
+
+  -- Cleaning
+  ((SELECT service_id FROM services WHERE service_name = 'Home Deep Cleaning'), 'deep clean'),
+  ((SELECT service_id FROM services WHERE service_name = 'Home Deep Cleaning'), 'full cleaning'),
+  ((SELECT service_id FROM services WHERE service_name = 'Home Deep Cleaning'), 'house cleaning'),
+  ((SELECT service_id FROM services WHERE service_name = 'Kitchen Cleaning'), 'chimney cleaning'),
+  ((SELECT service_id FROM services WHERE service_name = 'Kitchen Cleaning'), 'counter cleaning'),
+  ((SELECT service_id FROM services WHERE service_name = 'Kitchen Cleaning'), 'kitchen deep clean'),
+  ((SELECT service_id FROM services WHERE service_name = 'Bathroom Cleaning'), 'bath clean'),
+  ((SELECT service_id FROM services WHERE service_name = 'Bathroom Cleaning'), 'bathroom wash'),
+  ((SELECT service_id FROM services WHERE service_name = 'Bathroom Cleaning'), 'tiles cleaning'),
+  ((SELECT service_id FROM services WHERE service_name = 'Sofa Cleaning'), 'couch cleaning'),
+  ((SELECT service_id FROM services WHERE service_name = 'Sofa Cleaning'), 'sofa wash'),
+  ((SELECT service_id FROM services WHERE service_name = 'Sofa Cleaning'), 'upholstery cleaning'),
+  ((SELECT s.service_id FROM services s JOIN categories c ON c.category_id = s.category_id
+     WHERE s.service_name = 'Water Tank Cleaning' AND c.category_name = 'Cleaning'), 'tank scrubbing'),
+
+  -- Appliance Repair
+  ((SELECT service_id FROM services WHERE service_name = 'Refrigerator Repair'), 'cold storage repair'),
+  ((SELECT service_id FROM services WHERE service_name = 'Refrigerator Repair'), 'fridge repair'),
+  ((SELECT service_id FROM services WHERE service_name = 'Refrigerator Repair'), 'refrigerator servicing'),
+  ((SELECT service_id FROM services WHERE service_name = 'Washing Machine Repair'), 'machine washing repair'),
+  ((SELECT service_id FROM services WHERE service_name = 'Washing Machine Repair'), 'washer repair'),
+  ((SELECT service_id FROM services WHERE service_name = 'Washing Machine Repair'), 'washing machine servicing'),
+  ((SELECT service_id FROM services WHERE service_name = 'Microwave Repair'), 'microwave oven repair'),
+  ((SELECT service_id FROM services WHERE service_name = 'Microwave Repair'), 'oven heating repair'),
+  ((SELECT service_id FROM services WHERE service_name = 'Television Repair'), 'screen repair'),
+  ((SELECT service_id FROM services WHERE service_name = 'Television Repair'), 'television servicing'),
+  ((SELECT service_id FROM services WHERE service_name = 'Television Repair'), 'tv repair'),
+  ((SELECT service_id FROM services WHERE service_name = 'Water Pump Repair'), 'motor pump repair'),
+  ((SELECT service_id FROM services WHERE service_name = 'Water Pump Repair'), 'pump repair'),
+  ((SELECT service_id FROM services WHERE service_name = 'Water Pump Repair'), 'water pump servicing'),
+
+  -- Painting
+  ((SELECT service_id FROM services WHERE service_name = 'Interior Wall Painting'), 'indoor painting'),
+  ((SELECT service_id FROM services WHERE service_name = 'Interior Wall Painting'), 'inside wall paint'),
+  ((SELECT service_id FROM services WHERE service_name = 'Interior Wall Painting'), 'room painting'),
+  ((SELECT service_id FROM services WHERE service_name = 'Exterior Painting'), 'outdoor wall paint'),
+  ((SELECT service_id FROM services WHERE service_name = 'Exterior Painting'), 'outside painting'),
+  ((SELECT service_id FROM services WHERE service_name = 'Wall Putty Work'), 'wall preparation'),
+  ((SELECT service_id FROM services WHERE service_name = 'Wall Putty Work'), 'wall putty'),
+  ((SELECT service_id FROM services WHERE service_name = 'Wall Putty Work'), 'putty work'),
+  ((SELECT service_id FROM services WHERE service_name = 'Wood Polish / Varnish'), 'furniture polishing'),
+  ((SELECT service_id FROM services WHERE service_name = 'Wood Polish / Varnish'), 'varnish work'),
+  ((SELECT service_id FROM services WHERE service_name = 'Wood Polish / Varnish'), 'wood polish');
+
+-- ---------------------------------------------------------------------------
 -- Demo accounts + sample technician offering
 -- ---------------------------------------------------------------------------
 DO $$

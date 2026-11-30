@@ -16,9 +16,10 @@
 | Backend scope | **Complete** (no frontend in this repo) |
 | Endpoints | **47** across 6 modules + health/root |
 | Auth | **Server-side sessions + httpOnly cookie** (switched from JWT on 2026-11-30) |
-| Integration tests | **76/76 passing** (`npm run test:api`) |
+| Search | **Fuzzy + phonetic** (`pg_trgm` + `fuzzystrmatch`), added 2026-11-30 |
+| Integration tests | **94/94 passing** (`npm run test:api`) |
 | Final smoke check | **51/51 passing** (routes, auth, tokens, guards, headers, DB objects) |
-| Database | PostgreSQL 16, database `hireatech`, 13 tables, schema + seed applied |
+| Database | PostgreSQL 16, database `hireatech`, 14 tables, schema + seed applied |
 | PostgreSQL service | Running and **enabled at boot** |
 | Docs | README, API, ERD, DBMS notes, this handoff — all grouped in `context/` |
 | Git | Folder **is a git repository** (first commit `e617b02`) |
@@ -89,6 +90,12 @@ These were the actual requests, in order. Future sessions should respect them.
     → Switched JWT to DB-backed sessions with an httpOnly cookie, hashed session
       tokens, login lockout + per-IP rate limiting; kept role guards and DB
       conventions. Email/OTP/notifications left out deliberately.
+
+13. **Implement the remaining `TECHNICAL.md` features — one section at a time.**
+    - "deliver one feature per section… update the context docs after each
+      section and test the affected endpoints"
+    → Section 1 (search) delivered on 2026-11-30 — see Section 17. Sections 2
+      (`cancelled_by`) and 3 (phone/landmark privacy gating) follow.
 
 ---
 
@@ -231,8 +238,9 @@ src/
 ```
 database/
   create_database.sql
-  schema.sql     # 13 tables, constraints, indexes, view, trigger
-  seed.sql       # 10 areas, 6 categories, 31 services, 3 users, 5 offerings, 18 schedule rows
+  schema.sql     # 14 tables, constraints, indexes, view, trigger
+  seed.sql       # 10 areas, 6 categories, 31 services, 95 service aliases,
+                 # 3 users, 5 offerings, 18 schedule rows
 scripts/
   setup-db.js    # npm run db:setup
 ```
@@ -265,9 +273,10 @@ context/
 
 ## 6. Database design summary
 
-13 tables: `areas`, `users`, `technician_profiles`, `categories`, `services`,
-`technician_categories`, `technician_services`, `technician_schedules`,
-`bookings`, `reviews`, `platform_settings`, `booking_status_history`, `sessions`.
+14 tables: `areas`, `users`, `technician_profiles`, `categories`, `services`,
+`service_aliases`, `technician_categories`, `technician_services`,
+`technician_schedules`, `bookings`, `reviews`, `platform_settings`,
+`booking_status_history`, `sessions`.
 
 Key points:
 
@@ -287,6 +296,8 @@ Key points:
 - `platform_settings` stores the timeout in minutes.
 - `v_technician_ratings` view aggregates rating per technician.
 - `set_updated_at()` trigger keeps `updated_at` accurate.
+- `service_aliases` maps customer wording to service names; searched with the
+  same fuzzy/phonetic rules (GIN trigram index).
 
 State machine:
 
@@ -388,7 +399,6 @@ pending ──accept──> accepted ──start──> in_progress ──comple
 23. lazy expiry on booking detail
 
 ### 7.5 `tests/auth.test.js` — 13/13 PASS
-
 1. register customer
 2. password stored as bcrypt hash
 3. login succeeds
@@ -403,7 +413,28 @@ pending ──accept──> accepted ──start──> in_progress ──comple
 12. failed logins recorded and account locked
 13. correct password rejected while locked
 
-### 7.6 How tests run
+### 7.6 `tests/catalog.test.js` — 18/18 PASS
+
+1. browse lists approved technicians
+2. browse items have no match metadata
+3. exact service name matches (rank 1)
+4. exact match is case-insensitive
+5. alias search finds the technician (rank 2)
+6. alias search reports the canonical service
+7. category keyword matches (rank 3)
+8. phonetic match finds the technician (rank 4)
+9. typo match finds the technician (rank 5)
+10. unknown term returns no technicians
+11. alias of an unoffered service does not match
+12. sql injection string does nothing
+13. second technician registered
+14. pending technician is hidden from search
+15. exact match is ranked above alias match
+16. alias match is still returned behind the exact match
+17. filters combine with the search term
+18. service filter combines with the search term
+
+### 7.7 How tests run
 
 ```bash
 npm run test:api
@@ -416,9 +447,9 @@ npm run test:api
 - Suites log in once and reuse the returned `Set-Cookie` value as their auth header.
 - Suites create their own rows and clean them up; the seeded technician (id 2)
   and customer (id 3) are reused and restored.
-- Final line: `ALL TESTS PASSED` (**76/76**).
+- Final line: `ALL TESTS PASSED` (**94/94**).
 
-### 7.7 Final end-to-end smoke — 51/51 PASS
+### 7.8 Final end-to-end smoke — 51/51 PASS
 
 > Run against the JWT build before the 2026-11-30 session upgrade. The
 > token-specific checks below are now covered by `tests/auth.test.js` (cookie
@@ -430,7 +461,8 @@ Run manually against `npm start` on port 4000, in addition to the suites.
 1. health 200 + database connected
 2. root API banner
 3. direct `SELECT 1`
-4. exactly 13 base tables (12 at the time of that run; `sessions` added later)
+4. exactly 14 base tables (12 at the time of that run; `sessions` added later,
+   `service_aliases` added on 2026-11-30)
 5. `v_technician_ratings` view exists
 6. `uq_bookings_active_slot` partial index exists
 7. `trg_bookings_updated_at` trigger exists
@@ -531,6 +563,7 @@ bookings              0
 reviews               0
 categories            6
 services             31
+service_aliases      95
 technician_services   5
 technician_schedules 18
 ```
@@ -672,9 +705,10 @@ fetch('http://localhost:4000/api/auth/login', {
 ### Still intentionally out of scope (Candidate Upgrades)
 
 Email OTP login, password-reset emails, notifications table/endpoints, visit
-bookings, day-off auto-cancel, `pg_trgm`/`fuzzystrmatch` search, extra DB
-triggers, and the `server/src/...` + `db/00x.sql` folder convention from
-`TECHNICAL.md`. See Section 16 for the detailed upgrade roadmap.
+bookings, day-off auto-cancel, extra DB triggers, and the `server/src/...` +
+`db/00x.sql` folder convention from `TECHNICAL.md`. See Section 16 for the
+detailed upgrade roadmap. (`pg_trgm`/`fuzzystrmatch` search was delivered on
+2026-11-30 — see Section 17.)
 
 ---
 
@@ -689,10 +723,11 @@ This section documents all planned upgrades and feature enhancements identified 
    - Integration with Nodemailer (Gmail app password / SMTP transport).
 
 ### Phase 2: Search Engine & Catalog Upgrades
-2. **Trigram & Phonetic Search (`TECHNICAL.md` Section 8)**
-   - Enable Postgres extensions `pg_trgm` and `fuzzystrmatch`.
-   - `service_aliases` table to map search terms (e.g., "burst pipe" → "Pipe Leak Repair").
-   - Relevance ranking combining exact match, service alias match, trigram similarity, and Soundex phonetic distance.
+2. **Trigram & Phonetic Search (`TECHNICAL.md` Section 8)** — ✅ **delivered 2026-11-30**
+   - Enabled Postgres extensions `pg_trgm` and `fuzzystrmatch`.
+   - Added the `service_aliases` table (95 seeded aliases, e.g. "burst pipe" → "Pipe Leak Repair").
+   - Relevance ranking combines exact match, service alias match, keyword, phonetic (soundex/dmetaphone) and trigram typo match.
+   - See Section 17 for the details.
 
 ### Phase 3: Booking System & Technician Availability Extensions
 3. **Visit-Only Bookings**
@@ -720,4 +755,84 @@ This section documents all planned upgrades and feature enhancements identified 
    - Numbered SQL migration files (`database/migrations/001_...`).
    - Centralized domain constants (`src/constants/`).
    - Split oversized services (e.g. `admin.service.js`).
+
+---
+
+## 17. 2026-11-30 — Fuzzy + phonetic search (TECHNICAL.md section 8)
+
+The user asked for the `TECHNICAL.md` features to be delivered **one section at
+a time**, each with a commit, doc updates and endpoint tests. This section
+covers the **first** one: the search engine.
+
+### Changed
+
+| Area | Before | After |
+|---|---|---|
+| Extensions | none | `pg_trgm` + `fuzzystrmatch` (`CREATE EXTENSION IF NOT EXISTS` in `schema.sql`) |
+| Aliases | no table | `service_aliases(service_id, alias)` + 95 seeded rows |
+| Indexes | plain b-tree only | GIN trigram indexes on `services.service_name` and `service_aliases.alias` |
+| `GET /catalog/technicians?q=` | `ILIKE '%term%'` on name/service/category | ranked match: exact → alias → keyword → phonetic → typo |
+| Response | flat technician list | adds `match_rank`, `match_score`, `matched_via`, `matched_label`, `matched_service` |
+| Tables | 13 | 14 |
+
+### The ranking (all inside one SQL query)
+
+The search term is always bound as `$1`; a shared CTE (`SEARCH_CTE` in
+`src/modules/catalog/catalog.service.js`) builds the candidate strings of every
+technician (name, offered services, selected categories, service aliases),
+scores them and keeps the best one:
+
+| Rank | Rule | Feature used |
+|---|---|---|
+| 1 | exact service / technician name | `lower(label) = term` |
+| 2 | service alias | `service_aliases.alias` + `ILIKE` |
+| 3 | keyword | `ILIKE '%term%'` |
+| 4 | sounds-like | `soundex()` / `dmetaphone()` per word |
+| 5 | typo | `similarity() >= 0.30` / `word_similarity() >= 0.60` |
+
+Two implementation details that are easy to get wrong:
+
+- **Phonetic matching is per word.** `soundex('Leaking Tap Repair')` only
+  reflects the first word, so both sides are split into words
+  (`regexp_split_to_array(..., '[^a-z0-9]+')`) and compared word by word; every
+  word of the search term must sound like some word of the candidate.
+- **Truncated-prefix comparison** makes inflections work: `soundex('wash')` =
+  `W200` but `soundex('washing')` = `W252`, while `soundex(left('washing', 4))`
+  = `W200` — so "wash" finds "Washing Machine Repair".
+
+### Verified behaviour (seeded technician offers *Leaking Tap Repair*)
+
+| Query | Rank | Matched via |
+|---|---|---|
+| `Leaking Tap Repair` | 1 | service (exact) |
+| `faucet fitting` | 2 | alias |
+| `plumbing` | 3 | category (keyword) |
+| `toilett` | 4 | phonetic (`soundex`) |
+| `tap fixtur` | 5 | typo (trigram) |
+| `burst pipe` | 2 | alias of *Pipe Leak Repair* |
+| `chimney cleaning` | — | no result (the technician does not offer that service) |
+| `'; DROP TABLE users; --` | — | no result, nothing executed |
+
+### Files
+
+- `database/schema.sql` — extensions, `service_aliases` table, GIN trigram indexes.
+- `database/seed.sql` — 95 alias rows.
+- `src/modules/catalog/catalog.service.js` — `SEARCH_CTE` + ranked query.
+- `tests/catalog.test.js` — new suite (18 checks), registered in `tests/run.js`.
+- Docs: `context/API.md`, `context/README.md`, `context/ERD.md`,
+  `context/DBMS_NOTES.md`, this file.
+
+### Verification
+
+- `npm run db:setup` — schema + seed apply cleanly (extensions included).
+- `npm run test:api` → **94/94 PASS** (18 admin, 22 technician, 23 bookings,
+  13 auth, 18 catalog).
+- Database back in seed state after the run
+  (`users=3, bookings=0, reviews=0, services=31, service_aliases=95`).
+
+### Note for the next session
+
+`database/schema.sql` is still drop-and-recreate, so the schema change requires
+`npm run db:setup` on a fresh machine. The extensions are created by the
+script, so no manual `CREATE EXTENSION` is needed anymore.
 

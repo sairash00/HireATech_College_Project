@@ -50,6 +50,13 @@ erDiagram
         boolean is_active
     }
 
+    SERVICE_ALIASES {
+        int alias_id PK
+        int service_id FK
+        varchar alias
+        timestamptz created_at
+    }
+
     TECHNICIAN_CATEGORIES {
         int technician_id PK,FK
         int category_id PK,FK
@@ -135,6 +142,7 @@ erDiagram
 
     CATEGORIES ||--o{ SERVICES : "contains"
     CATEGORIES ||--o{ TECHNICIAN_CATEGORIES : "selected"
+    SERVICES ||--o{ SERVICE_ALIASES : "also known as"
     TECHNICIAN_PROFILES ||--o{ TECHNICIAN_CATEGORIES : "selects (max 3)"
     TECHNICIAN_PROFILES ||--o{ TECHNICIAN_SERVICES : "offers"
     SERVICES ||--o{ TECHNICIAN_SERVICES : "offered as"
@@ -156,6 +164,7 @@ erDiagram
 | user → technician_profile | 1:1 |
 | user → session | 1:N (deleted on logout/expiry) |
 | category → service | 1:N |
+| service → alias | 1:N (`service_aliases`, search words) |
 | technician ↔ category | M:N (junction `technician_categories`, max 3 by backend rule) |
 | technician ↔ service | M:N + `price` attribute (junction `technician_services`) |
 | technician → schedule | 1:N (unique day × slot) |
@@ -175,3 +184,7 @@ erDiagram
   can be recorded without a user.
 - `sessions` stores only the SHA-256 hash of the cookie token; the raw token never
   reaches the database. Sessions cascade-delete with the user and are purged hourly.
+- `service_aliases` maps alternative customer wording to the official service name
+  (`faucet fitting` → *Bathroom Fitting Installation*). It is searched with the same
+  keyword / trigram / phonetic rules as `services.service_name` and is backed by a
+  GIN trigram index.

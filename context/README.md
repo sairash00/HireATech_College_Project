@@ -4,8 +4,9 @@ Express 5 + PostgreSQL backend for the HireATech home-services marketplace
 (Birtamod, Jhapa). Scope source:
 [`HireATech_College_Project_Scope.md`](../HireATech_College_Project_Scope.md).
 
-> **Status: backend complete.** 47 endpoints across 6 modules, 76/76 integration
-> checks passing (session-cookie auth, role guards, rate limiting, lockout).
+> **Status: backend complete.** 47 endpoints across 6 modules, 94/94 integration
+> checks passing (session-cookie auth, role guards, rate limiting, lockout,
+> fuzzy + phonetic search).
 > Frontend is intentionally out of scope for this repository.
 >
 > College prototype only: no payments, no chat, no maps, no native app.
@@ -19,11 +20,11 @@ Express 5 + PostgreSQL backend for the HireATech home-services marketplace
 | Auth | customer signup, technician signup, login, server-side session cookie, `me`, edit own account, logout revocation, lockout + rate limiting |
 | Roles | `customer`, `technician`, `admin` guards on every protected route |
 | Admin | user status management, technician approve/reject/suspend, category CRUD, service CRUD, booking oversight, audited cancellation, dashboard stats |
-| Catalog | areas, categories, services, keyword search, category/service/area/price filters, pagination, public technician profile |
+| Catalog | areas, categories, services, ranked fuzzy search (exact → alias → keyword → phonetic → typo), category/service/area/price filters, pagination, public technician profile |
 | Technician | profile + visit charge, up to 3 categories, offerings/prices, weekly schedule, incoming requests, accept/reject, start/complete, stats |
 | Customer | booking creation, own booking list/detail, cancel rules, review completed bookings |
 | Reviews | one per completed booking, 1–5 rating, public list with average |
-| Database | 13 tables, constraints, indexes, triggers, view, audit history, seed data |
+| Database | 14 tables, constraints, indexes, triggers, view, audit history, seed data, `pg_trgm` + `fuzzystrmatch` search extensions |
 | Booking safety | DB-enforced double-booking prevention, price snapshots, configurable expiry + cron sweep + lazy expiry |
 
 ---
@@ -143,8 +144,8 @@ HireATech_College_Project/
 │
 ├── database/
 │   ├── create_database.sql
-│   ├── schema.sql              # 13 tables, constraints, indexes, view, trigger
-│   └── seed.sql                # areas, catalog, settings, demo users
+│   ├── schema.sql              # 14 tables, constraints, indexes, view, trigger
+│   └── seed.sql                # areas, catalog, aliases, settings, demo users
 │
 ├── scripts/
 │   └── setup-db.js             # npm run db:setup
@@ -224,6 +225,10 @@ Search example:
 ```
 GET /api/catalog/technicians?q=tap&category_id=1&area_id=1&min_price=300&max_price=1000&page=1&limit=10
 ```
+
+`q` is fuzzy: exact names, service aliases (`faucet fitting`), typos
+(`tap fixtur`) and sound-alikes (`toilett`) all match, and the response says
+how (`match_rank`, `matched_via`, `matched_service`).
 
 ---
 
@@ -305,13 +310,15 @@ deactivates its services. Technician offerings behave the same way.
 
 ## Database
 
-12 tables: `areas`, `users`, `technician_profiles`, `categories`, `services`,
-`technician_categories`, `technician_services`, `technician_schedules`,
-`bookings`, `reviews`, `platform_settings`, `booking_status_history`.
+14 tables: `areas`, `users`, `technician_profiles`, `categories`, `services`,
+`service_aliases`, `technician_categories`, `technician_services`,
+`technician_schedules`, `bookings`, `reviews`, `platform_settings`,
+`booking_status_history`, `sessions`.
 
 DBMS concepts demonstrated: primary/foreign keys, UNIQUE, NOT NULL, CHECK,
 1:N and M:N relationships, junction tables, normalization, JOINs, GROUP BY
-aggregates, transactions, indexes, CRUD, a view, and a trigger.
+aggregates, transactions, indexes, CRUD, a view, a trigger, and PostgreSQL
+extensions (`pg_trgm`, `fuzzystrmatch`) for fuzzy + phonetic search.
 
 Details: [`ERD.md`](./ERD.md) and [`DBMS_NOTES.md`](./DBMS_NOTES.md).
 
@@ -323,7 +330,7 @@ Details: [`ERD.md`](./ERD.md) and [`DBMS_NOTES.md`](./DBMS_NOTES.md).
 npm run test:api
 ```
 
-Starts the API on port `4100`, runs three integration suites against the real
+Starts the API on port `4100`, runs five integration suites against the real
 database, then shuts the server down. Each suite creates its own data and cleans
 it up.
 
@@ -332,7 +339,9 @@ it up.
 | `admin.test.js` | approval flow, catalog CRUD, user status, audited cancellation | 18 |
 | `technician.test.js` | profile, max-3 categories, offerings, schedule, job progression, expiry | 22 |
 | `bookings.test.js` | create, 409 double-booking, snapshots, cancel rules, reviews, lazy expiry | 23 |
-| **Total** | | **63** |
+| `auth.test.js` | registration, bcrypt hash, session cookie, logout revocation, lockout | 13 |
+| `catalog.test.js` | ranked fuzzy search: exact, alias, keyword, phonetic, typo, injection | 18 |
+| **Total** | | **94** |
 
 ---
 
@@ -352,8 +361,8 @@ it up.
 ## Out of scope
 
 Online payments, platform commission, in-app chat, GPS/maps/live tracking,
-multi-city expansion, job bidding, native mobile app, advanced phonetic search,
-production monitoring/scaling.
+multi-city expansion, job bidding, native mobile app, semantic (embedding)
+search, production monitoring/scaling.
 
 The React frontend is handled separately and is not part of this repository.
 

@@ -173,7 +173,7 @@ Only **approved** technicians with **active** accounts are returned.
 
 | Query param | Meaning |
 |---|---|
-| `q` | keyword over technician name, service name, category name (case-insensitive) |
+| `q` | free-text search (see ranking below) |
 | `category_id` | technician selected this category |
 | `service_id` | technician offers this service |
 | `area_id` | technician's area |
@@ -183,7 +183,28 @@ Only **approved** technicians with **active** accounts are returned.
 Item fields: `technician_id`, `full_name`, `area_id`, `area_name`, `bio`,
 `visit_charge`, `average_rating`, `review_count`.
 
-Sorted by average rating (nulls last), then name.
+#### Search ranking (`q`)
+
+The term is matched against technician names, offered service names, selected
+category names and the `service_aliases` table. Every candidate is scored and
+the best one decides the technician's rank (`match_rank`, lower is better):
+
+| `match_rank` | Match type | Example |
+|---|---|---|
+| 1 | exact service / technician name | `Leaking Tap Repair` |
+| 2 | service alias | `faucet fitting` → *Leaking Tap Repair* |
+| 3 | keyword (`ILIKE`) on name / service / category | `plumbing` |
+| 4 | sounds-like (`soundex` / `dmetaphone`) | `toilett` → *Toilet Repair* |
+| 5 | typo (`pg_trgm` `similarity()` / `word_similarity()`) | `tap fixtur` |
+
+Extra fields when `q` is present: `match_rank` (1–5), `match_score` (0–1),
+`matched_via` (`service` | `alias` | `category` | `technician`),
+`matched_label` (the text that matched) and `matched_service` (the canonical
+service name, when the match came from a service or an alias). Without `q`
+these fields are `null`.
+
+Sorted by match rank, then match score, then average rating (nulls last),
+then name.
 
 ### GET /catalog/technicians/:technicianId
 

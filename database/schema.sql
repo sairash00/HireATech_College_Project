@@ -6,6 +6,14 @@
 
 BEGIN;
 
+-- -----------------------------------------------------------------------------
+-- Extensions used by the search engine (context/TECHNICAL.md section 8):
+--   pg_trgm       -> trigram similarity() / word_similarity() + GIN indexes
+--   fuzzystrmatch -> soundex() / dmetaphone() phonetic matching
+-- -----------------------------------------------------------------------------
+CREATE EXTENSION IF NOT EXISTS pg_trgm;
+CREATE EXTENSION IF NOT EXISTS fuzzystrmatch;
+
 DROP TABLE IF EXISTS sessions CASCADE;
 DROP TABLE IF EXISTS booking_status_history CASCADE;
 DROP TABLE IF EXISTS reviews CASCADE;
@@ -13,6 +21,7 @@ DROP TABLE IF EXISTS bookings CASCADE;
 DROP TABLE IF EXISTS technician_schedules CASCADE;
 DROP TABLE IF EXISTS technician_services CASCADE;
 DROP TABLE IF EXISTS technician_categories CASCADE;
+DROP TABLE IF EXISTS service_aliases CASCADE;
 DROP TABLE IF EXISTS services CASCADE;
 DROP TABLE IF EXISTS categories CASCADE;
 DROP TABLE IF EXISTS technician_profiles CASCADE;
@@ -131,7 +140,29 @@ BEFORE UPDATE ON services
 FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 
 -- -----------------------------------------------------------------------------
--- 6. technician_categories — M:N junction, max 3 enforced in backend logic
+-- 6. service_aliases — alternative names customers type instead of the
+--    official service name ("faucet fitting" -> "Bathroom Fitting Installation").
+--    Searched with the same keyword / trigram / phonetic rules as service names.
+-- -----------------------------------------------------------------------------
+CREATE TABLE service_aliases (
+  alias_id   SERIAL PRIMARY KEY,
+  service_id INTEGER NOT NULL REFERENCES services(service_id) ON DELETE CASCADE,
+  alias      VARCHAR(120) NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (service_id, alias)
+);
+
+CREATE INDEX idx_service_aliases_service ON service_aliases (service_id);
+
+-- Trigram indexes back the typo-tolerant search (similarity / ILIKE %term%).
+CREATE INDEX idx_services_name_trgm
+  ON services USING GIN (service_name gin_trgm_ops);
+
+CREATE INDEX idx_service_aliases_alias_trgm
+  ON service_aliases USING GIN (alias gin_trgm_ops);
+
+-- -----------------------------------------------------------------------------
+-- 7. technician_categories — M:N junction, max 3 enforced in backend logic
 -- -----------------------------------------------------------------------------
 CREATE TABLE technician_categories (
   technician_id INTEGER NOT NULL
@@ -144,7 +175,7 @@ CREATE TABLE technician_categories (
 CREATE INDEX idx_technician_categories_category ON technician_categories (category_id);
 
 -- -----------------------------------------------------------------------------
--- 7. technician_services — M:N junction with per-technician price
+-- 8. technician_services — M:N junction with per-technician price
 -- -----------------------------------------------------------------------------
 CREATE TABLE technician_services (
   technician_service_id SERIAL PRIMARY KEY,
@@ -167,7 +198,7 @@ BEFORE UPDATE ON technician_services
 FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 
 -- -----------------------------------------------------------------------------
--- 8. technician_schedules — weekly availability grid
+-- 9. technician_schedules — weekly availability grid
 --    day_of_week: 1 = Monday ... 7 = Sunday (ISO)
 -- -----------------------------------------------------------------------------
 CREATE TABLE technician_schedules (
@@ -182,7 +213,7 @@ CREATE TABLE technician_schedules (
 );
 
 -- -----------------------------------------------------------------------------
--- 9. bookings — transactional core with price snapshots
+-- 10. bookings — transactional core with price snapshots
 -- -----------------------------------------------------------------------------
 CREATE TABLE bookings (
   booking_id              SERIAL PRIMARY KEY,
@@ -232,7 +263,7 @@ BEFORE UPDATE ON bookings
 FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 
 -- -----------------------------------------------------------------------------
--- 10. reviews — exactly one per completed booking, immutable
+-- 11. reviews — exactly one per completed booking, immutable
 -- -----------------------------------------------------------------------------
 CREATE TABLE reviews (
   review_id     SERIAL PRIMARY KEY,
@@ -248,7 +279,7 @@ CREATE TABLE reviews (
 CREATE INDEX idx_reviews_technician ON reviews (technician_id);
 
 -- -----------------------------------------------------------------------------
--- 11. platform_settings — runtime configuration (e.g. response timeout)
+-- 12. platform_settings — runtime configuration (e.g. response timeout)
 -- -----------------------------------------------------------------------------
 CREATE TABLE platform_settings (
   setting_key   VARCHAR(80) PRIMARY KEY,
@@ -262,7 +293,7 @@ BEFORE UPDATE ON platform_settings
 FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 
 -- -----------------------------------------------------------------------------
--- 12. booking_status_history — audit trail
+-- 13. booking_status_history — audit trail
 -- -----------------------------------------------------------------------------
 CREATE TABLE booking_status_history (
   history_id SERIAL PRIMARY KEY,
@@ -277,7 +308,7 @@ CREATE TABLE booking_status_history (
 CREATE INDEX idx_booking_history_booking ON booking_status_history (booking_id);
 
 -- -----------------------------------------------------------------------------
--- 13. sessions — server-side login sessions (cookie holds the raw token,
+-- 14. sessions — server-side login sessions (cookie holds the raw token,
 --     the database stores only its SHA-256 hash)
 -- -----------------------------------------------------------------------------
 CREATE TABLE sessions (

@@ -7,6 +7,7 @@
 | area — user | 1:N | `users.area_id` FK |
 | user — technician profile | 1:1 | `technician_profiles.technician_id` PK/FK |
 | category — service | 1:N | `services.category_id` FK |
+| service — alias | 1:N | `service_aliases.service_id` FK |
 | technician — category | M:N | `technician_categories` junction |
 | technician — service | M:N + attribute | `technician_services` junction with `price` |
 | technician — schedule | 1:N | unique `(technician_id, day_of_week, slot)` |
@@ -23,7 +24,7 @@
   so financial history cannot vanish).
 - **UNIQUE**: email, phone, area name, category name, `(category_id, service_name)`,
   `(technician_id, service_id)`, `(technician_id, day_of_week, slot)`,
-  `reviews.booking_id`, `sessions.token_hash`.
+  `(service_id, alias)`, `reviews.booking_id`, `sessions.token_hash`.
 - **CHECK**: role, account status, approval status, booking status, slot,
   day 1–7, rating 1–5, non-negative prices, non-negative failed login count.
 - **Partial unique index** for double-booking — the interesting one.
@@ -83,6 +84,42 @@ release the slot while still forbidding two live bookings.
 - Partial unique index for slot locking.
 - `sessions.token_hash` is UNIQUE (login lookup is a single index probe) plus
   `sessions.user_id` and `sessions.expires_at` for cleanup.
+- GIN trigram indexes `idx_services_name_trgm` and `idx_service_aliases_alias_trgm`
+  back the typo-tolerant search (`gin_trgm_ops`).
+
+## Search engine (pg_trgm + fuzzystrmatch)
+
+Two PostgreSQL extensions are enabled in `database/schema.sql`:
+
+```sql
+CREATE EXTENSION IF NOT EXISTS pg_trgm;       -- similarity(), word_similarity()
+CREATE EXTENSION IF NOT EXISTS fuzzystrmatch; -- soundex(), dmetaphone()
+```
+
+The public technician search scores every candidate string a technician can be
+found by — technician name, offered service names, selected category names and
+`service_aliases` — and keeps the strongest one:
+
+| Rank | Rule | PostgreSQL feature |
+|---|---|---|
+| 1 | exact service / technician name | `lower(label) = term` |
+| 2 | service alias | `service_aliases.alias` + `ILIKE` |
+| 3 | keyword | `ILIKE '%term%'` |
+| 4 | sounds-like | `soundex()` / `dmetaphone()` per word (prefix-tolerant) |
+| 5 | typo | `similarity() >= 0.30` or `word_similarity() >= 0.60` |
+
+Two details worth mentioning in the viva:
+
+- **Phonetic matching is per word, not per phrase.** `soundex('Leaking Tap Repair')`
+  only reflects the first word, so the query splits both sides into words and
+  compares them one by one; every word of the search term must sound like some
+  word of the candidate.
+- **Truncated-prefix comparison** makes inflections work: `soundex('wash')` =
+  `W200` but `soundex('washing')` = `W252`, while `soundex(left('washing', 4))` =
+  `W200`, so "wash" still finds "Washing Machine Repair".
+
+The whole term is always bound as a parameter (`$1`), so a search string is
+never concatenated into SQL.
 
 ## Session security
 
