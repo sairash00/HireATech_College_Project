@@ -59,6 +59,9 @@ CREATE TABLE users (
   full_name      VARCHAR(120) NOT NULL,
   email          VARCHAR(160) NOT NULL UNIQUE,
   phone          VARCHAR(20) UNIQUE,
+  -- Free-text address hint ("near the durbar, blue house"). Revealed to the
+  -- other party only once a booking is accepted (context/TECHNICAL.md §6).
+  landmark       VARCHAR(200),
   password_hash  TEXT NOT NULL,
   role           VARCHAR(20) NOT NULL
                  CHECK (role IN ('customer', 'technician', 'admin')),

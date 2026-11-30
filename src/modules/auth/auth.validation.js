@@ -28,7 +28,14 @@ const areaId = body('area_id')
   .isInt({ min: 1 })
   .withMessage('area_id must be a positive integer');
 
-const registerCustomer = [fullName, email, phone, password, areaId];
+const landmark = body('landmark')
+  .optional({ values: 'falsy' })
+  .isString()
+  .trim()
+  .isLength({ max: 200 })
+  .withMessage('landmark must be at most 200 characters');
+
+const registerCustomer = [fullName, email, phone, password, areaId, landmark];
 
 const registerTechnician = [
   fullName,
@@ -37,6 +44,7 @@ const registerTechnician = [
   password,
   areaId,
   body('bio').optional({ values: 'falsy' }).isString().isLength({ max: 1000 }),
+  landmark,
 ];
 
 const login = [body('email').isEmail().withMessage('A valid email is required'), body('password').isString().notEmpty()];
@@ -45,6 +53,7 @@ const updateMe = [
   body('full_name').optional().trim().isLength({ min: 2, max: 120 }),
   phone,
   areaId,
+  landmark,
 ];
 
 module.exports = { registerCustomer, registerTechnician, login, updateMe };

@@ -81,6 +81,34 @@ async function login(email, password) {
   );
   check('new booking is pending', b1.status === 'pending');
 
+  // Contact privacy: nothing is revealed while the booking is still pending
+  const pendingDetail = await api(`/bookings/${b1.booking_id}`, { token: customer });
+  check(
+    'pending booking hides the technician phone',
+    pendingDetail.json.data.booking.technician_phone === null,
+    JSON.stringify(pendingDetail.json.data.booking),
+  );
+  check(
+    'pending booking hides the technician landmark',
+    pendingDetail.json.data.booking.technician_landmark === null,
+    JSON.stringify(pendingDetail.json.data.booking),
+  );
+
+  const pendingTechList = await api(`/technician/bookings?status=pending`, { token: tech });
+  const pendingTechRow = pendingTechList.json.data.items.find(
+    (b) => b.booking_id === b1.booking_id,
+  );
+  check(
+    'pending booking hides the customer phone from the technician',
+    pendingTechRow && pendingTechRow.customer_phone === null,
+    JSON.stringify(pendingTechRow),
+  );
+  check(
+    'pending booking hides the customer landmark from the technician',
+    pendingTechRow && pendingTechRow.customer_landmark === null,
+    JSON.stringify(pendingTechRow),
+  );
+
   // Double booking rejected
   const dup = await api('/bookings', {
     method: 'POST',
@@ -201,6 +229,36 @@ async function login(email, password) {
     token: tech,
     body: { action: 'accept' },
   });
+
+  // Contact privacy: an accepted booking reveals the contact details
+  const acceptedDetail = await api(`/bookings/${b2.booking_id}`, { token: customer });
+  check(
+    'accepted booking reveals the technician phone',
+    acceptedDetail.json.data.booking.technician_phone === '9800000002',
+    JSON.stringify(acceptedDetail.json.data.booking),
+  );
+  check(
+    'accepted booking reveals the technician landmark',
+    acceptedDetail.json.data.booking.technician_landmark === 'Near Birtamod Chowk bus stop',
+    JSON.stringify(acceptedDetail.json.data.booking),
+  );
+
+  const acceptedTechList = await api(`/technician/bookings?status=accepted`, { token: tech });
+  const acceptedTechRow = acceptedTechList.json.data.items.find(
+    (b) => b.booking_id === b2.booking_id,
+  );
+  check(
+    'accepted booking reveals the customer phone to the technician',
+    acceptedTechRow && acceptedTechRow.customer_phone === '9800000003',
+    JSON.stringify(acceptedTechRow),
+  );
+  check(
+    'accepted booking reveals the customer landmark to the technician',
+    acceptedTechRow &&
+      acceptedTechRow.customer_landmark === 'Opposite Birtamod Durbar, blue two-storey house',
+    JSON.stringify(acceptedTechRow),
+  );
+
   await api(`/technician/bookings/${b2.booking_id}/status`, {
     method: 'PATCH',
     token: tech,

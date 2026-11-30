@@ -11,6 +11,7 @@ async function registerCustomer(req, res) {
     phone: req.body.phone,
     password: req.body.password,
     areaId: req.body.area_id,
+    landmark: req.body.landmark,
   });
   res.status(201).json({ success: true, data: { user } });
 }
@@ -23,6 +24,7 @@ async function registerTechnician(req, res) {
     password: req.body.password,
     areaId: req.body.area_id,
     bio: req.body.bio,
+    landmark: req.body.landmark,
   });
   res.status(201).json({
     success: true,
@@ -70,6 +72,7 @@ async function updateMe(req, res) {
     fullName: req.body.full_name,
     phone: req.body.phone,
     areaId: req.body.area_id,
+    landmark: req.body.landmark,
   });
   res.json({ success: true, data: { user } });
 }

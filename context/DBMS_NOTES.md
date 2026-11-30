@@ -36,6 +36,9 @@
 
 - `users` holds shared identity fields; technician-only fields are split into
   `technician_profiles` (1:1), avoiding nullable columns for customers/admins.
+- `users.landmark` (free-text address hint) is nullable because most users do
+  not fill it in; it is only revealed to the other party of a booking after
+  acceptance.
 - Categories and services are separated; service names are not duplicated per
   technician — the junction table stores only the relationship + price.
 - Booking snapshots are an intentional, documented denormalization: historical
@@ -151,6 +154,28 @@ the database itself refuses a cancelled booking without an actor and refuses a
 live booking that claims one. Every `UPDATE` that closes a booking has to set
 `cancelled_by`, `cancelled_at` and the reason together — that is why the expiry
 sweep records `system` instead of silently flipping the status.
+
+## Contact privacy in SQL
+
+The phone number and the landmark are shared only after the booking is
+`accepted`. The rule is implemented **inside the query**, not in JavaScript:
+
+```sql
+CASE WHEN b.status IN ('accepted', 'in_progress', 'completed')
+     THEN tu.phone ELSE NULL END AS technician_phone,
+CASE WHEN b.status IN ('accepted', 'in_progress', 'completed')
+     THEN tu.landmark ELSE NULL END AS technician_landmark
+```
+
+Why in SQL rather than in the service layer:
+
+- the column is never selected, so no later `if` can forget to hide it;
+- one rule covers every consumer of the row (list, detail, future reports);
+- the same expression can be reused in a view or a report.
+
+`GET /auth/me` is not gated (it is the caller's own data) and the admin
+screens keep full access, because the platform operator has to be able to call
+both sides.
 
 ## View
 

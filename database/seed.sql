@@ -208,14 +208,14 @@ DECLARE
   v_tech_id   INTEGER;
   v_cust_id   INTEGER;
 BEGIN
-  INSERT INTO users (full_name, email, phone, password_hash, role, area_id)
-  VALUES ('Platform Admin', 'admin@hireatech.local', '9800000001',
+  INSERT INTO users (full_name, email, phone, landmark, password_hash, role, area_id)
+  VALUES ('Platform Admin', 'admin@hireatech.local', '9800000001', 'Birtamod Bazar office',
           '$2b$10$FFczJ9Iv6TK0WDfv2Ov5uepjRmGBjbYeI0wS2o7VXhVoxOCIbHi12',
           'admin', (SELECT area_id FROM areas WHERE area_name = 'Birtamod Bazar'))
   RETURNING user_id INTO v_admin_id;
 
-  INSERT INTO users (full_name, email, phone, password_hash, role, area_id)
-  VALUES ('Ram Bahadur', 'tech@hireatech.local', '9800000002',
+  INSERT INTO users (full_name, email, phone, landmark, password_hash, role, area_id)
+  VALUES ('Ram Bahadur', 'tech@hireatech.local', '9800000002', 'Near Birtamod Chowk bus stop',
           '$2b$10$vbsxc9oSvWMHyInFDgUjLeXXXdHaMMt57jktzVjD2x6K9GJmv.nZO',
           'technician', (SELECT area_id FROM areas WHERE area_name = 'Birtamod Chowk'))
   RETURNING user_id INTO v_tech_id;
@@ -242,8 +242,9 @@ BEGIN
     FROM generate_series(1, 6) AS d
    CROSS JOIN (VALUES ('morning'), ('noon'), ('evening')) AS s(slot);
 
-  INSERT INTO users (full_name, email, phone, password_hash, role, area_id)
+  INSERT INTO users (full_name, email, phone, landmark, password_hash, role, area_id)
   VALUES ('Sita Sharma', 'customer@hireatech.local', '9800000003',
+          'Opposite Birtamod Durbar, blue two-storey house',
           '$2b$10$oZvU8g0AJHEY0roI6LKG.uvm5et7DIq5agTWGS9ZOb2Py09YjqVsq',
           'customer', (SELECT area_id FROM areas WHERE area_name = 'Birtamod Bazar'))
   RETURNING user_id INTO v_cust_id;

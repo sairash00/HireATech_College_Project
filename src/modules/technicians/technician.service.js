@@ -295,7 +295,14 @@ async function listBookings(technicianId, query) {
             b.customer_note, b.created_at, b.expires_at,
             b.responded_at, b.started_at, b.completed_at,
             b.cancelled_at, b.cancelled_by, b.cancellation_reason,
-            cu.user_id AS customer_id, cu.full_name AS customer_name, cu.phone AS customer_phone,
+            cu.user_id AS customer_id, cu.full_name AS customer_name,
+            -- Contact privacy (context/TECHNICAL.md section 6): phone and
+            -- landmark are revealed only after the booking is accepted,
+            -- in progress or completed. The gate is inside the SQL.
+            CASE WHEN b.status IN ('accepted', 'in_progress', 'completed')
+                 THEN cu.phone ELSE NULL END AS customer_phone,
+            CASE WHEN b.status IN ('accepted', 'in_progress', 'completed')
+                 THEN cu.landmark ELSE NULL END AS customer_landmark,
             s.service_name, c.category_name,
             (SELECT r.review_id FROM reviews r WHERE r.booking_id = b.booking_id) AS review_id
        FROM bookings b

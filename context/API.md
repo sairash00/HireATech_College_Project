@@ -77,7 +77,8 @@ Paginated responses (`GET` lists):
   "email": "sita@example.com",
   "phone": "9800000000",
   "password": "secret123",
-  "area_id": 1
+  "area_id": 1,
+  "landmark": "Opposite Birtamod Durbar, blue two-storey house"
 }
 ```
 
@@ -88,12 +89,13 @@ Paginated responses (`GET` lists):
 | `phone` | optional, 7–20 chars, unique |
 | `password` | required, min 8 chars |
 | `area_id` | optional, must exist in `areas` |
+| `landmark` | optional, max 200 chars — address hint shown to the technician once the booking is accepted |
 
 `201` → created user (role `customer`, status `active`). `409` if email exists.
 
 ### POST /auth/register/technician
 
-Same body plus optional `bio` (max 1000 chars).
+Same body plus optional `bio` (max 1000 chars) and `landmark`.
 
 Creates the user **and** `technician_profiles` row with
 `approval_status = 'pending'` in one transaction. The technician does not appear
@@ -138,17 +140,26 @@ the old cookie is rejected on the next request. `200`.
 
 ### GET /auth/me
 
-Requires the session cookie. Returns account fields, `area_name`, and technician
-fields (`bio`, `visit_charge`, `approval_status`) when applicable.
+Requires the session cookie. Returns account fields (`full_name`, `email`,
+`phone`, `landmark`, `area_name`) and technician fields (`bio`, `visit_charge`,
+`approval_status`) when applicable. This is the caller's **own** data, so it is
+never gated.
 
 ### PATCH /auth/me
 
 ```json
-{ "full_name": "New Name", "phone": "9811111111", "area_id": 2 }
+{
+  "full_name": "New Name",
+  "phone": "9811111111",
+  "area_id": 2,
+  "landmark": "Next to the yellow temple"
+}
 ```
 
 All fields optional; omitted fields are unchanged. `role` and `account_status`
-are never client-editable.
+are never client-editable. `landmark` is how the customer tells the technician
+where to come; it is only *shown to the other party* once a booking is
+accepted.
 
 ---
 
@@ -223,8 +234,9 @@ Approved technician only (`404` otherwise). Adds:
 
 Filters: `role` (`customer|technician|admin`), `status`
 (`active|suspended|deactivated`), `q` (name/email/phone), `page`, `limit`.
-
-Includes `area_name` and technician `approval_status`.
+Includes `area_name`, the `landmark` and the technician `approval_status`.
+Admins keep full access to the contact details — the booking screens are the
+only place where privacy is enforced.
 
 ### PATCH /admin/users/:userId/status
 
@@ -413,9 +425,12 @@ rejected (`400`); invalid slots or days fail validation (`422`).
 
 ### GET /technician/bookings
 
-Filters: `status`, `page`, `limit`. Includes customer name/phone, service,
-category, snapshots, totals, timestamps, `cancelled_by` / `cancelled_at` /
+Filters: `status`, `page`, `limit`. Includes customer name, service, category,
+snapshots, totals, timestamps, `cancelled_by` / `cancelled_at` /
 `cancellation_reason` for closed bookings, and `review_id` when reviewed.
+
+`customer_phone` and `customer_landmark` are `null` until the booking is
+`accepted` — see [contact privacy](#contact-privacy).
 
 ### PATCH /technician/bookings/:bookingId/respond
 
@@ -506,6 +521,9 @@ Validation and rules:
 Own bookings, newest first. Filters: `status`, `page`, `limit`. Runs an expiry
 sweep first so results are never stale.
 
+`technician_phone` and `technician_landmark` are `null` until the booking is
+`accepted` — see [contact privacy](#contact-privacy).
+
 ### GET /bookings/:bookingId
 
 Own booking only (`404` otherwise). Applies lazy expiry, and includes a
@@ -539,6 +557,29 @@ Every booking that is closed carries the actor that closed it:
 The column is `NULL` while the booking is still live (`pending`, `accepted`,
 `in_progress`, `completed`, `rejected`); a database `CHECK` constraint keeps
 that invariant, so a cancelled booking can never be missing its actor.
+
+#### Contact privacy
+
+The phone number and the landmark are **only** returned once the booking is
+`accepted`, `in_progress` or `completed`. The check lives in the SQL query
+itself, so the frontend never receives them early:
+
+```sql
+CASE WHEN b.status IN ('accepted', 'in_progress', 'completed')
+     THEN tu.phone ELSE NULL END AS technician_phone
+```
+
+| Response field | Owner | Revealed when |
+|---|---|---|
+| `technician_phone`, `technician_landmark` | customer booking list/detail | booking accepted / in progress / completed |
+| `customer_phone`, `customer_landmark` | technician booking list | booking accepted / in progress / completed |
+
+While the booking is still `pending` (or was `rejected`), both fields are
+`null` — the customer cannot phone a technician who has not accepted yet, and
+the technician cannot phone a customer before accepting.
+
+`GET /auth/me` and `PATCH /auth/me` always return the caller's **own** phone
+and landmark; that is not gated. Admin user lists keep full access.
 
 ### POST /bookings/:bookingId/review
 

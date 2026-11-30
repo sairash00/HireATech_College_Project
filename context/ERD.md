@@ -16,6 +16,7 @@ erDiagram
         varchar full_name
         varchar email UK
         varchar phone UK
+        varchar landmark "address hint, revealed after acceptance"
         text password_hash
         varchar role "customer|technician|admin"
         int area_id FK
@@ -192,3 +193,6 @@ erDiagram
 - `bookings.cancelled_by` records who closed the booking (`customer`, `technician`,
   `admin`, `system`). A `CHECK` constraint ties it to the status: `cancelled` /
   `expired` bookings must name the actor, live bookings must not.
+- `users.landmark` is the address hint shared with the other party of a booking.
+  It is selected with a `CASE WHEN status IN ('accepted','in_progress','completed')`
+  expression, so a pending booking never carries a phone number or an address.

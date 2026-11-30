@@ -4,9 +4,9 @@ Express 5 + PostgreSQL backend for the HireATech home-services marketplace
 (Birtamod, Jhapa). Scope source:
 [`HireATech_College_Project_Scope.md`](../HireATech_College_Project_Scope.md).
 
-> **Status: backend complete.** 48 endpoints across 6 modules, 104/104 integration
+> **Status: backend complete.** 48 endpoints across 6 modules, 112/112 integration
 > checks passing (session-cookie auth, role guards, rate limiting, lockout,
-> fuzzy + phonetic search, cancellation audit).
+> fuzzy + phonetic search, cancellation audit, contact privacy).
 > Frontend is intentionally out of scope for this repository.
 >
 > College prototype only: no payments, no chat, no maps, no native app.
@@ -23,6 +23,7 @@ Express 5 + PostgreSQL backend for the HireATech home-services marketplace
 | Catalog | areas, categories, services, ranked fuzzy search (exact → alias → keyword → phonetic → typo), category/service/area/price filters, pagination, public technician profile |
 | Technician | profile + visit charge, up to 3 categories, offerings/prices, weekly schedule, incoming requests, accept/reject, start/complete, cancel an accepted job, stats |
 | Customer | booking creation, own booking list/detail, cancel rules, review completed bookings |
+| Privacy | phone + landmark revealed only after a booking is accepted — enforced in the SQL query |
 | Reviews | one per completed booking, 1–5 rating, public list with average |
 | Database | 14 tables, constraints, indexes, triggers, view, audit history, seed data, `pg_trgm` + `fuzzystrmatch` search extensions |
 | Booking safety | DB-enforced double-booking prevention, price snapshots, configurable expiry + cron sweep + lazy expiry |
@@ -261,6 +262,20 @@ A closed booking always names the actor in `bookings.cancelled_by`:
 A `CHECK` constraint keeps the column consistent with the status: `cancelled`
 and `expired` bookings must name the actor, live bookings must have `NULL`.
 
+### Contact privacy
+
+The phone number and the landmark (address hint) are only returned when the
+booking is `accepted`, `in_progress` or `completed`. The gate is written **in
+the SQL query**, not in JavaScript:
+
+```sql
+CASE WHEN b.status IN ('accepted', 'in_progress', 'completed')
+     THEN tu.phone ELSE NULL END AS technician_phone
+```
+
+So a `pending` booking never carries a phone number in any response, and there
+is no code path that can accidentally leak one.
+
 ### Double-booking prevention
 
 A **partial unique index** covers only live bookings:
@@ -352,10 +367,10 @@ it up.
 |---|---|---|
 | `admin.test.js` | approval flow, catalog CRUD, user status, audited cancellation | 20 |
 | `technician.test.js` | profile, max-3 categories, offerings, schedule, job progression, technician cancellation, expiry | 26 |
-| `bookings.test.js` | create, 409 double-booking, snapshots, cancel rules, reviews, lazy expiry | 27 |
+| `bookings.test.js` | create, 409 double-booking, snapshots, cancel rules, reviews, lazy expiry, contact privacy | 35 |
 | `auth.test.js` | registration, bcrypt hash, session cookie, logout revocation, lockout | 13 |
 | `catalog.test.js` | ranked fuzzy search: exact, alias, keyword, phonetic, typo, injection | 18 |
-| **Total** | | **104** |
+| **Total** | | **112** |
 
 ---
 

@@ -9,6 +9,14 @@ const { expirePendingBookings, expireIfDue } = require('./booking.expiry.service
 const SLOTS = ['morning', 'noon', 'evening', 'night'];
 const CANCELLABLE_BY_CUSTOMER = ['pending', 'accepted'];
 
+/**
+ * Booking detail for the customer.
+ *
+ * Contact privacy (context/TECHNICAL.md section 6): the technician phone and
+ * landmark are only revealed once the booking is accepted, in progress or
+ * completed. The check lives in the SQL itself, so the frontend never receives
+ * them early — there is no code path that can accidentally leak them.
+ */
 const DETAIL_SELECT = `
   SELECT b.booking_id, b.status, b.booking_date, b.slot,
          b.service_price_snapshot, b.visit_charge_snapshot, b.estimated_total,
@@ -16,7 +24,11 @@ const DETAIL_SELECT = `
          b.responded_at, b.started_at, b.completed_at,
          b.cancelled_at, b.cancellation_reason, b.cancelled_by,
          tu.user_id AS technician_id, tu.full_name AS technician_name,
-         tu.phone AS technician_phone, ta.area_name,
+         CASE WHEN b.status IN ('accepted', 'in_progress', 'completed')
+              THEN tu.phone ELSE NULL END AS technician_phone,
+         CASE WHEN b.status IN ('accepted', 'in_progress', 'completed')
+              THEN tu.landmark ELSE NULL END AS technician_landmark,
+         ta.area_name,
          s.service_name, c.category_name,
          (SELECT r.review_id FROM reviews r WHERE r.booking_id = b.booking_id) AS review_id
     FROM bookings b
@@ -157,6 +169,10 @@ async function listMyBookings(customerId, query) {
             b.created_at, b.expires_at,
             b.cancelled_at, b.cancelled_by, b.cancellation_reason,
             tu.user_id AS technician_id, tu.full_name AS technician_name,
+            CASE WHEN b.status IN ('accepted', 'in_progress', 'completed')
+                 THEN tu.phone ELSE NULL END AS technician_phone,
+            CASE WHEN b.status IN ('accepted', 'in_progress', 'completed')
+                 THEN tu.landmark ELSE NULL END AS technician_landmark,
             s.service_name, c.category_name,
             (SELECT r.review_id FROM reviews r WHERE r.booking_id = b.booking_id) AS review_id
        FROM bookings b

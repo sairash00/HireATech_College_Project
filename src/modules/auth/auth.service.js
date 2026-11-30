@@ -10,7 +10,7 @@ const { createSessionToken, hashSessionToken } = require('../../utils/session');
 const DUMMY_HASH = '$2b$10$Z1kujhZLH8Z1yW9pozTJhO4Q82kVgVv4oHWtTwKSg2kmlbvBhonBK';
 
 const USER_COLUMNS = `
-  user_id, full_name, email, phone, role, area_id, account_status, created_at
+  user_id, full_name, email, phone, landmark, role, area_id, account_status, created_at
 `;
 
 async function findUserByEmail(email) {
@@ -66,7 +66,7 @@ async function purgeExpiredSessions() {
   return rowCount;
 }
 
-async function registerCustomer({ fullName, email, phone, password, areaId }) {
+async function registerCustomer({ fullName, email, phone, password, areaId, landmark }) {
   return db.withTransaction(async (client) => {
     const exists = await client.query('SELECT 1 FROM users WHERE email = $1', [
       email.toLowerCase(),
@@ -75,16 +75,31 @@ async function registerCustomer({ fullName, email, phone, password, areaId }) {
 
     const passwordHash = await hashPassword(password);
     const { rows } = await client.query(
-      `INSERT INTO users (full_name, email, phone, password_hash, role, area_id)
-       VALUES ($1, $2, $3, $4, 'customer', $5)
+      `INSERT INTO users (full_name, email, phone, landmark, password_hash, role, area_id)
+       VALUES ($1, $2, $3, $4, $5, 'customer', $6)
        RETURNING ${USER_COLUMNS}`,
-      [fullName, email.toLowerCase(), phone || null, passwordHash, areaId || null],
+      [
+        fullName,
+        email.toLowerCase(),
+        phone || null,
+        landmark || null,
+        passwordHash,
+        areaId || null,
+      ],
     );
     return rows[0];
   });
 }
 
-async function registerTechnician({ fullName, email, phone, password, areaId, bio }) {
+async function registerTechnician({
+  fullName,
+  email,
+  phone,
+  password,
+  areaId,
+  bio,
+  landmark,
+}) {
   return db.withTransaction(async (client) => {
     const exists = await client.query('SELECT 1 FROM users WHERE email = $1', [
       email.toLowerCase(),
@@ -93,10 +108,17 @@ async function registerTechnician({ fullName, email, phone, password, areaId, bi
 
     const passwordHash = await hashPassword(password);
     const { rows } = await client.query(
-      `INSERT INTO users (full_name, email, phone, password_hash, role, area_id)
-       VALUES ($1, $2, $3, $4, 'technician', $5)
+      `INSERT INTO users (full_name, email, phone, landmark, password_hash, role, area_id)
+       VALUES ($1, $2, $3, $4, $5, 'technician', $6)
        RETURNING ${USER_COLUMNS}`,
-      [fullName, email.toLowerCase(), phone || null, passwordHash, areaId || null],
+      [
+        fullName,
+        email.toLowerCase(),
+        phone || null,
+        landmark || null,
+        passwordHash,
+        areaId || null,
+      ],
     );
 
     const technician = rows[0];
@@ -167,7 +189,7 @@ async function login({ email, password, userAgent, ipAddress }) {
 
 async function getMe(userId) {
   const { rows } = await db.query(
-    `SELECT u.user_id, u.full_name, u.email, u.phone, u.role, u.area_id,
+    `SELECT u.user_id, u.full_name, u.email, u.phone, u.landmark, u.role, u.area_id,
             u.account_status, u.created_at,
             a.area_name,
             tp.bio, tp.visit_charge, tp.approval_status
@@ -186,16 +208,17 @@ async function getMe(userId) {
  * Technician-specific fields (bio, visit charge, services) live in the
  * technician module; role/account_status are never client-editable.
  */
-async function updateMe(userId, { fullName, phone, areaId }) {
+async function updateMe(userId, { fullName, phone, areaId, landmark }) {
   const { rows } = await db.query(
     `UPDATE users
         SET full_name = COALESCE($2, full_name),
             phone     = COALESCE($3, phone),
             area_id   = COALESCE($4, area_id),
+            landmark  = COALESCE($5, landmark),
             updated_at = now()
       WHERE user_id = $1
       RETURNING ${USER_COLUMNS}`,
-    [userId, fullName ?? null, phone ?? null, areaId ?? null],
+    [userId, fullName ?? null, phone ?? null, areaId ?? null, landmark ?? null],
   );
   if (!rows[0]) throw HttpError.notFound('User not found');
   return rows[0];

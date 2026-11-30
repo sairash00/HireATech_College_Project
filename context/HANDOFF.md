@@ -18,7 +18,8 @@
 | Auth | **Server-side sessions + httpOnly cookie** (switched from JWT on 2026-11-30) |
 | Search | **Fuzzy + phonetic** (`pg_trgm` + `fuzzystrmatch`), added 2026-11-30 |
 | Cancellation audit | **`bookings.cancelled_by`** (`customer`/`technician`/`admin`/`system`), added 2026-11-30 |
-| Integration tests | **104/104 passing** (`npm run test:api`) |
+| Contact privacy | **phone + landmark gated in SQL** until a booking is accepted, 2026-11-30 |
+| Integration tests | **112/112 passing** (`npm run test:api`) |
 | Final smoke check | **51/51 passing** (routes, auth, tokens, guards, headers, DB objects) |
 | Database | PostgreSQL 16, database `hireatech`, 14 tables, schema + seed applied |
 | PostgreSQL service | Running and **enabled at boot** |
@@ -97,7 +98,7 @@ These were the actual requests, in order. Future sessions should respect them.
       section and test the affected endpoints"
     → Section 1 (search) delivered on 2026-11-30 — see Section 17. Section 2
       (`cancelled_by`) delivered on 2026-11-30 — see Section 18. Section 3
-      (phone/landmark privacy gating) follows.
+      (phone/landmark privacy gating) delivered on 2026-11-30 — see Section 19.
 ---
 
 ## 3. Decisions and deviations from the original scope
@@ -382,35 +383,43 @@ pending ──accept──> accepted ──start──> in_progress ──comple
 25. technician cancelled_by stored in the database
 26. technician cannot cancel a pending booking
 
-### 7.4 `tests/bookings.test.js` — 27/27 PASS
+### 7.4 `tests/bookings.test.js` — 35/35 PASS
 
 1. seed offering available
 2. technician blocked from customer bookings
 3. create booking
 4. estimate = service + visit
 5. new booking is pending
-6. double booking rejected with 409
-7. price snapshot unchanged after price edit
-8. unavailable slot rejected
-9. past date rejected
-10. unknown offering rejected
-11. list own bookings
-12. booking detail includes history
-13. cancel pending booking
-14. customer cancellation records cancelled_by = customer
-15. cancelled_by is stored in the database
-16. cannot cancel twice
-17. cancelled booking frees the slot
-18. a live booking has no cancelled_by
-19. cannot review a pending booking
-20. job completed
-21. review completed booking
-22. one review per booking
-23. rating must be 1-5
-24. public reviews list with average
-25. completed booking cannot be cancelled
-26. lazy expiry on booking detail
-27. timeout records cancelled_by = system
+6. pending booking hides the technician phone
+7. pending booking hides the technician landmark
+8. pending booking hides the customer phone from the technician
+9. pending booking hides the customer landmark from the technician
+10. double booking rejected with 409
+11. price snapshot unchanged after price edit
+12. unavailable slot rejected
+13. past date rejected
+14. unknown offering rejected
+15. list own bookings
+16. booking detail includes history
+17. cancel pending booking
+18. customer cancellation records cancelled_by = customer
+19. cancelled_by is stored in the database
+20. cannot cancel twice
+21. cancelled booking frees the slot
+22. a live booking has no cancelled_by
+23. cannot review a pending booking
+24. accepted booking reveals the technician phone
+25. accepted booking reveals the technician landmark
+26. accepted booking reveals the customer phone to the technician
+27. accepted booking reveals the customer landmark to the technician
+28. job completed
+29. review completed booking
+30. one review per booking
+31. rating must be 1-5
+32. public reviews list with average
+33. completed booking cannot be cancelled
+34. lazy expiry on booking detail
+35. timeout records cancelled_by = system
 
 ### 7.5 `tests/auth.test.js` — 13/13 PASS
 1. register customer
@@ -461,7 +470,7 @@ npm run test:api
 - Suites log in once and reuse the returned `Set-Cookie` value as their auth header.
 - Suites create their own rows and clean them up; the seeded technician (id 2)
   and customer (id 3) are reused and restored.
-- Final line: `ALL TESTS PASSED` (**104/104**).
+- Final line: `ALL TESTS PASSED` (**112/112**).
 
 ### 7.8 Final end-to-end smoke — 51/51 PASS
 
@@ -760,6 +769,7 @@ This section documents all planned upgrades and feature enhancements identified 
 ### Phase 5: Privacy & Database-Level Enforcements
 6. **Contact Privacy Gating**
    - Strict gating of technician/customer phone numbers; contact info revealed only after a booking status reaches `accepted`.
+   - ✅ **delivered 2026-11-30** (phone **and** landmark, gated inside the SQL) — see Section 19.
 7. **Database Triggers & Deep Constraints**
    - Trigger-enforced maximum of 3 categories per technician profile.
    - Trigger-enforced service-category consistency on offerings and bookings.
@@ -938,5 +948,100 @@ booking list and the admin booking list.
 - `npm run test:api` → **104/104 PASS** (20 admin, 26 technician, 27 bookings,
   13 auth, 18 catalog).
 - Database back in seed state after the run (`users=3, bookings=0, reviews=0`).
+
+---
+
+## 19. 2026-11-30 — Contact privacy gating (TECHNICAL.md section 6)
+
+Third and last section of this delivery: the phone number and the landmark are
+only returned once a booking is `accepted`, `in_progress` or `completed`.
+
+### Changed
+
+| Area | Before | After |
+|---|---|---|
+| `users` | phone only | plus `landmark VARCHAR(200)` (address hint) |
+| Customer booking detail | `technician_phone` always | `CASE WHEN b.status IN ('accepted','in_progress','completed') THEN tu.phone ELSE NULL END` |
+| Customer booking list | no phone | same gated `technician_phone` |
+| Technician booking list | `customer_phone` always | same gated `customer_phone` + gated `customer_landmark` |
+| Registration / profile | — | optional `landmark` on `POST /auth/register/*` and `PATCH /auth/me` |
+| Seed | — | landmarks for the demo technician and customer |
+
+### The rule, written in SQL
+
+```sql
+CASE WHEN b.status IN ('accepted', 'in_progress', 'completed')
+     THEN tu.phone ELSE NULL END AS technician_phone,
+CASE WHEN b.status IN ('accepted', 'in_progress', 'completed')
+     THEN tu.landmark ELSE NULL END AS technician_landmark
+```
+
+`TECHNICAL.md` §6 insists that the check lives in the query, not in the
+controller, so the value is never selected and then hidden — there is no code
+path that can leak a phone number by forgetting a condition.
+
+The same pattern is used in the technician booking list for the customer's
+`customer_phone` / `customer_landmark`.
+
+### What is *not* gated (on purpose)
+
+- `GET /auth/me` and `PATCH /auth/me` — the caller's **own** phone and landmark.
+- `GET /admin/users` / `GET /admin/technicians` — admins are trusted and need
+  the contact details to run the platform.
+- The public catalog (`GET /catalog/technicians*`) never contained a phone
+  number in the first place.
+
+### Verified behaviour
+
+| Booking status | customer sees `technician_phone` | technician sees `customer_phone` |
+|---|---|---|
+| `pending` | `null` | `null` |
+| `rejected` / `cancelled` / `expired` | `null` | `null` |
+| `accepted` | `9800000002` | `9800000003` |
+| `in_progress` / `completed` | `9800000002` | `9800000003` |
+
+The landmark follows exactly the same rule (`null` while pending, the seed
+value afterwards).
+
+### Files
+
+- `database/schema.sql` — `users.landmark`.
+- `database/seed.sql` — landmarks for the demo accounts.
+- `src/modules/bookings/bookings.service.js` — gated `technician_phone` /
+  `technician_landmark` in the detail and the list.
+- `src/modules/technicians/technician.service.js` — gated `customer_phone` /
+  `customer_landmark` in the booking list.
+- `src/modules/auth/auth.{service,controller,validation}.js` — `landmark` on
+  registration and profile edit, returned by `GET /auth/me`.
+- Tests: `tests/bookings.test.js` (8 new checks).
+- Docs: `context/API.md`, `context/README.md`, `context/ERD.md`, this file.
+
+### Verification
+
+- `npm run db:setup` — schema + seed apply cleanly with the new column.
+- `npm run test:api` → **112/112 PASS** (20 admin, 26 technician, 35 bookings,
+  13 auth, 18 catalog).
+- Manual run: pending → both sides `null`; accepted → both sides revealed.
+- Database back in seed state after the run (`users=3, bookings=0, reviews=0`).
+
+---
+
+## 20. Remaining `TECHNICAL.md` gaps (not implemented yet)
+
+The three sections above are done. The rest of `context/TECHNICAL.md` is still
+open — see Section 16 for the roadmap:
+
+1. **Email OTP login + password reset** (`otp_codes` table, Nodemailer).
+2. **Notifications** table + `GET /api/notifications` + same-transaction writes.
+3. **Visit-only bookings** (`booking_type = 'visit'`, no service attached).
+4. **Technician days off** (`technician_days_off` + auto-cancel with
+   `cancelled_by = 'system'` — the column now exists, the table does not).
+5. **Extra DB triggers** (max 3 categories / max 5 services per category
+   enforced by triggers instead of backend logic).
+6. **Numbered migration files** (`database/migrations/001_...`) instead of the
+   drop-and-recreate `schema.sql`.
+7. **Centralised constants** (`src/constants/`) and splitting the oversized
+   `admin.service.js`.
+
 
 

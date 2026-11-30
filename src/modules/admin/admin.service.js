@@ -5,7 +5,7 @@ const HttpError = require('../../utils/httpError');
 const { getPagination } = require('../../utils/pagination');
 
 const USER_FIELDS = `
-  u.user_id, u.full_name, u.email, u.phone, u.role, u.area_id,
+  u.user_id, u.full_name, u.email, u.phone, u.landmark, u.role, u.area_id,
   a.area_name, u.account_status, u.created_at
 `;
 
