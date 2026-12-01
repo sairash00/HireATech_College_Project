@@ -54,7 +54,7 @@ the delivered flows, but they are the honest "what's left" list.
 | 4 | **Visit-only bookings** (`booking_type = 'visit'`, no service attached) | §6 | Every booking currently needs a `technician_service_id`. |
 | 5 | **Technician days off** (`technician_days_off`) + auto-cancel on that date | §3, §6 | No table; booking creation cannot check days off. |
 | 6 | **Auto-cancel on suspension** (technician/customer) with `cancelled_by = 'system'` | §6 | Suspension immediately blocks login, but open bookings stay alive. |
-| 7 | **DB triggers for row-count rules** (max 3 categories, max 5 services per category, status transitions) | §7 | Max 3 categories and "service must be in a selected category" are backend checks only; **max 5 services per category is not enforced at all**. |
+| 7 | **DB triggers for row-count and cross-table rules** (max 3 categories, max 5 services per category, service offered by the booking's technician, review/status guards) | §7 | Max 3 categories and "service in a selected category" are backend checks only; **max 5 services per category is not enforced at all**; the other rules are application-level. |
 | 8 | **Customer slot unique index** `(customer_id, booking_date, slot)` | §6, §10 | Only the technician-side index exists. |
 | 9 | **Include `completed` in the active-slot index** | §6 | Index covers `pending, accepted, in_progress` only. |
 | 10 | **Numbered migration files** (`001_…` … `00N_…`) | §2 | A single drop-and-recreate `database/schema.sql` + `seed.sql`. |
@@ -62,6 +62,8 @@ the delivered flows, but they are the honest "what's left" list.
 | 12 | **Centralised constants / split `admin.service.js`** | — | Currency strings and limits are repeated; `admin.service.js` is the largest module. |
 | 13 | **Frontend (React)** | §1 | Not part of this repository. |
 | 14 | Payments, commission, in-app chat, GPS/maps, multi-city, bidding, native app | Scope doc | Explicitly out of scope for the college prototype. |
+| 15 | **Password change endpoint** + invalidate all sessions | §4 | No `PATCH /auth/password`; only profile fields are editable today. |
+| 16 | **Folder/layout alignment** (`routes/`, `controllers/`, `queries/`, `db/*.sql`) | §2 | Uses feature modules (`src/modules/<name>`) and `database/*.sql`; functionally equivalent. |
 
 `otp_codes.purpose` already accepts `login` and `password_reset`, so items 1
 and 2 can reuse the same table, hashing helpers and EmailJS sender.
@@ -355,6 +357,104 @@ Full contract with request bodies and responses: [`API.md`](./API.md).
 | `/api/reviews` | reviews | public | 1 |
 | **Total** | | | **50** |
 
+### Complete endpoint inventory
+
+**Auth — `/api/auth` (8)**
+
+| Method | Path | Auth | Purpose |
+|---|---|---|---|
+| POST | `/register/customer` | public | create a customer, send verification code |
+| POST | `/register/technician` | public | create a technician + pending profile, send code |
+| POST | `/verify-email` | public (code) | confirm the code, set the session cookie |
+| POST | `/resend-verification` | public | send a new code, generic response |
+| POST | `/login` | public | password login for verified accounts |
+| POST | `/logout` | session | delete the session row, clear cookie |
+| GET | `/me` | session | own profile (including `email_verified_at`) |
+| PATCH | `/me` | session | edit own name, phone, area, landmark |
+
+**Catalog — `/api/catalog` (5, public)**
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/areas` | active Birtamod localities |
+| GET | `/categories` | active categories + service count |
+| GET | `/categories/:categoryId/services` | services in one category |
+| GET | `/technicians` | ranked search + filters + pagination |
+| GET | `/technicians/:technicianId` | public technician profile |
+
+**Customer bookings — `/api/bookings` (5, customer session)**
+
+| Method | Path | Purpose |
+|---|---|---|
+| POST | `/` | create a booking (price snapshots, 409 on taken slot) |
+| GET | `/` | own bookings, filter by status, paginated |
+| GET | `/:bookingId` | own booking detail + status history |
+| PATCH | `/:bookingId/cancel` | cancel pending/accepted |
+| POST | `/:bookingId/review` | review a completed booking (once) |
+
+**Technician — `/api/technician` (14, technician session)**
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/profile` | own profile + approval status |
+| PATCH | `/profile` | bio / visit charge |
+| PUT | `/categories` | replace categories (max 3) |
+| GET | `/services` | services available in chosen categories |
+| POST | `/services` | add/update an offering + price |
+| PATCH | `/services/:technicianServiceId` | edit offering price/active flag |
+| DELETE | `/services/:technicianServiceId` | deactivate an offering |
+| GET | `/schedule` | weekly day × slot grid |
+| PUT | `/schedule` | replace the weekly grid |
+| GET | `/bookings` | incoming jobs, filter by status |
+| PATCH | `/bookings/:bookingId/respond` | accept / reject a pending request |
+| PATCH | `/bookings/:bookingId/status` | start / complete a job |
+| PATCH | `/bookings/:bookingId/cancel` | cancel an accepted job |
+| GET | `/stats` | pending/active/completed counts + review count + average rating |
+
+**Admin — `/api/admin` (15, admin session)**
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/users` | list users, filter role/status/search |
+| PATCH | `/users/:userId/status` | activate / suspend / deactivate (not self) |
+| GET | `/technicians` | approval queue + technician list |
+| PATCH | `/technicians/:technicianId/approval` | approve / reject / suspend |
+| GET | `/categories` | all categories (incl. inactive) |
+| POST | `/categories` | create category |
+| PATCH | `/categories/:categoryId` | rename / deactivate |
+| DELETE | `/categories/:categoryId` | soft-delete + deactivate its services |
+| GET | `/services` | all services, filters |
+| POST | `/services` | create service |
+| PATCH | `/services/:serviceId` | edit / deactivate service |
+| DELETE | `/services/:serviceId` | soft-delete service |
+| GET | `/bookings` | every booking, filters + pagination |
+| PATCH | `/bookings/:bookingId/cancel` | audited cancellation (reason required) |
+| GET | `/stats` | users by role, bookings by status, technicians by approval, review count/average, completed jobs + completed value |
+
+**Reviews and misc (3, public)**
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/api/reviews/technician/:technicianId` | public reviews + average rating |
+| GET | `/` | service banner / links |
+| GET | `/api/health` | API + database health |
+
+### Request/response conventions
+
+- Success: `{ "success": true, "data": { ... } }`; error:
+  `{ "success": false, "error": { "message": "...", "details": [...] } }`.
+- Lists are paginated: `?page=1&limit=20` (default 20, max 100) and return
+  `{ items, page, limit, total }`.
+- Auth is the `hat_session` httpOnly cookie; no `Authorization` header and no
+  token in the body.
+- `400` business rule, `401` missing/expired session, `403` wrong role or
+  unverified/suspended account, `404` not found/not owned, `409` duplicate or
+  slot taken, `422` validation, `429` rate limit/lockout, `503` DB down.
+- `NUMERIC` columns (`price`, totals, rating averages) come back as strings,
+  e.g. `"700.00"`; clients should parse them.
+- Booking filters: `status`, `page`, `limit`. Search filters: `q`,
+  `category_id`, `area_id`, `min_price`, `max_price`, `page`, `limit`.
+
 Search example:
 
 ```
@@ -529,7 +629,26 @@ DBMS concepts demonstrated: primary/foreign keys, UNIQUE, NOT NULL, CHECK,
 aggregates, transactions, indexes, CRUD, a view, updated-at triggers, and
 PostgreSQL extensions (`pg_trgm`, `fuzzystrmatch`) for fuzzy + phonetic search.
 
+Notable objects:
+
+- `platform_settings` stores runtime values such as the booking response timeout.
+- `v_technician_ratings` is a **view** with review count + average rating per
+  technician (aggregates are computed, never stored on the profile).
+- `booking_status_history` is the audit trail; `sessions` and `otp_codes`
+  cascade-delete with their user.
+
 Details: [`ERD.md`](./ERD.md) and [`DBMS_NOTES.md`](./DBMS_NOTES.md).
+
+### Where each detail lives
+
+| Question | Document |
+|---|---|
+| What is implemented / not implemented, setup, EmailJS, env vars, endpoints | this README |
+| Exact request bodies, field rules, response shapes, error cases per endpoint | [`API.md`](./API.md) |
+| Diagram, cardinalities, column-level constraints | [`ERD.md`](./ERD.md) |
+| Normalization, transactions, locking, hashing, viva answers | [`DBMS_NOTES.md`](./DBMS_NOTES.md) |
+| Chronological decisions, every delivery, test counts, remaining gaps | [`HANDOFF.md`](./HANDOFF.md) |
+| Original requirements | [`TECHNICAL.md`](./TECHNICAL.md) |
 
 ---
 
