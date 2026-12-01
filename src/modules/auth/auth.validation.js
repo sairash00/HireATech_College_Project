@@ -49,6 +49,22 @@ const registerTechnician = [
 
 const login = [body('email').isEmail().withMessage('A valid email is required'), body('password').isString().notEmpty()];
 
+const challengeId = body('challenge_id')
+  .isString()
+  .trim()
+  .isLength({ min: 20, max: 200 })
+  .withMessage('challenge_id is required');
+
+const otpCode = body('code')
+  .isString()
+  .trim()
+  .matches(/^\d{6}$/)
+  .withMessage('Code must be exactly 6 digits');
+
+const verifyEmail = [challengeId, otpCode];
+
+const resendVerification = [email];
+
 const updateMe = [
   body('full_name').optional().trim().isLength({ min: 2, max: 120 }),
   phone,
@@ -56,4 +72,11 @@ const updateMe = [
   landmark,
 ];
 
-module.exports = { registerCustomer, registerTechnician, login, updateMe };
+module.exports = {
+  registerCustomer,
+  registerTechnician,
+  login,
+  verifyEmail,
+  resendVerification,
+  updateMe,
+};

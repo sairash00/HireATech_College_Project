@@ -27,6 +27,9 @@ Authentication: server-side sessions delivered as an **httpOnly cookie**
 sends it automatically (use `credentials: 'include'` on cross-origin fetches).
 There is no token in the response body and no `Authorization` header.
 
+New accounts must first prove ownership of their email with a 6-digit code sent
+by EmailJS (`POST /auth/verify-email`). Only verified, active accounts can log in.
+
 | Code | Meaning |
 |---|---|
 | `200` | OK |
@@ -39,6 +42,7 @@ There is no token in the response body and no `Authorization` header.
 | `422` | Validation failed |
 | `429` | Too many requests, or account temporarily locked after failed logins |
 | `500` | Unexpected server error |
+| `502` | Upstream email provider rejected the request |
 | `503` | Database unavailable (health check only) |
 
 Paginated responses (`GET` lists):
@@ -91,15 +95,83 @@ Paginated responses (`GET` lists):
 | `area_id` | optional, must exist in `areas` |
 | `landmark` | optional, max 200 chars — address hint shown to the technician once the booking is accepted |
 
-`201` → created user (role `customer`, status `active`). `409` if email exists.
+`201` → the account is created **but not yet usable**:
+
+```json
+{
+  "success": true,
+  "data": {
+    "user": {
+      "user_id": 4,
+      "full_name": "Sita Sharma",
+      "email": "sita@example.com",
+      "role": "customer",
+      "account_status": "active",
+      "email_verified_at": null
+    },
+    "verification": {
+      "required": true,
+      "challenge_id": "3g5...opaque-43-char-id...",
+      "expires_at": "2026-12-01T10:10:00.000Z",
+      "email": "sita@example.com",
+      "email_sent": true
+    }
+  },
+  "message": "Account created. Check your email for the 6-digit verification code."
+}
+```
+
+- The 6-digit code is emailed through EmailJS and is **never** returned in the
+  response.
+- `email_sent: false` means the provider was unavailable (or EmailJS API access
+  is disabled); the account still exists and `POST /auth/resend-verification`
+  can be used later.
+- `409` if the email is already registered.
 
 ### POST /auth/register/technician
 
-Same body plus optional `bio` (max 1000 chars) and `landmark`.
+Same body plus optional `bio` (max 1000 chars). The response has the same
+`verification` object.
 
 Creates the user **and** `technician_profiles` row with
-`approval_status = 'pending'` in one transaction. The technician does not appear
-in public search until an admin approves them.
+`approval_status = 'pending'` in one transaction. After the email is verified,
+the technician still does not appear in public search until an admin approves
+them.
+
+### POST /auth/verify-email
+
+```json
+{ "challenge_id": "3g5...", "code": "482913" }
+```
+
+`200` verifies the address, sets the session cookie, and returns the same shape
+as login (`user` + `session_expires_at`). The user is logged in immediately.
+
+| Status | When |
+|---|---|
+| `400` | unknown challenge, wrong code, expired code, already used, or 5 wrong attempts |
+| `403` | account suspended/deactivated |
+| `422` | `challenge_id` missing or `code` is not exactly 6 digits |
+
+The code is single-use, expires after 10 minutes (`OTP_EMAIL_TTL_MINUTES`) and
+dies after 5 wrong attempts (`OTP_MAX_ATTEMPTS`).
+
+### POST /auth/resend-verification
+
+```json
+{ "email": "sita@example.com" }
+```
+
+Always `200` with:
+
+```json
+{ "success": true, "message": "If the account exists and is not verified, a new code has been sent." }
+```
+
+The response is identical for unknown, already-verified and unverified accounts,
+so the endpoint cannot be used to discover registered emails. A new code
+invalidates the previous one. Resends are throttled to one per 60 seconds per
+account (`OTP_RESEND_COOLDOWN_SECONDS`).
 
 ### POST /auth/login
 
@@ -130,8 +202,9 @@ in public search until an admin approves them.
 
 The raw session token is only in the cookie; the database stores its SHA-256
 hash. Technicians receive `technician_profile: { "approval_status": "pending|approved|rejected|suspended" }`.
-`401` for unknown email or wrong password. `403` if the account is suspended.
-`429` while the account is locked after 5 failed passwords (15 minutes by default).
+`401` for unknown email or wrong password. `403` if the account is suspended or
+if the email address has not been verified yet. `429` while the account is
+locked after 5 failed passwords (15 minutes by default).
 
 ### POST /auth/logout
 
@@ -141,9 +214,9 @@ the old cookie is rejected on the next request. `200`.
 ### GET /auth/me
 
 Requires the session cookie. Returns account fields (`full_name`, `email`,
-`phone`, `landmark`, `area_name`) and technician fields (`bio`, `visit_charge`,
-`approval_status`) when applicable. This is the caller's **own** data, so it is
-never gated.
+`phone`, `landmark`, `email_verified_at`, `area_name`) and technician fields
+(`bio`, `visit_charge`, `approval_status`) when applicable. This is the caller's
+**own** data, so it is never gated.
 
 ### PATCH /auth/me
 

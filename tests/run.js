@@ -16,6 +16,11 @@ const { spawn } = require('node:child_process');
 const ROOT = path.resolve(__dirname, '..');
 const PORT = process.env.TEST_PORT || '4100';
 const BASE = `http://localhost:${PORT}/api`;
+
+// Registration sends a 6-digit email code. Pinning it lets the suites finish
+// the flow without a mailbox; the API process inherits this variable.
+process.env.OTP_TEST_CODE = process.env.OTP_TEST_CODE || '246810';
+
 const TESTS = [
   'admin.test.js',
   'technician.test.js',

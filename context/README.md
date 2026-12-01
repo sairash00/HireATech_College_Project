@@ -4,29 +4,67 @@ Express 5 + PostgreSQL backend for the HireATech home-services marketplace
 (Birtamod, Jhapa). Scope source:
 [`HireATech_College_Project_Scope.md`](../HireATech_College_Project_Scope.md).
 
-> **Status: backend complete.** 48 endpoints across 6 modules, 112/112 integration
-> checks passing (session-cookie auth, role guards, rate limiting, lockout,
-> fuzzy + phonetic search, cancellation audit, contact privacy).
-> Frontend is intentionally out of scope for this repository.
+> **Status: backend complete for the delivered feature set.**
+> 50 endpoints across 6 modules, 15 tables, **132/132 integration checks passing**.
+> Implemented: session-cookie auth, registration email verification through
+> **EmailJS**, role guards, rate limiting, account lockout, ranked fuzzy +
+> phonetic search, cancellation audit (`cancelled_by`), SQL-level contact
+> privacy, booking guardrails and expiry.
 >
 > College prototype only: no payments, no chat, no maps, no native app.
+> The React frontend lives outside this repository.
+
+**Jump to:** [What is implemented](#what-is-implemented) ·
+[What is not implemented](#what-is-not-implemented--future-improvements) ·
+[EmailJS setup](#emailjs-setup-registration-codes) ·
+[API](#api-overview) · [Tests](#tests)
 
 ---
 
-## Feature checklist
+## What is implemented
 
 | Area | Delivered |
 |---|---|
-| Auth | customer signup, technician signup, login, server-side session cookie, `me`, edit own account, logout revocation, lockout + rate limiting |
+| Auth | customer/technician signup, **6-digit email verification (EmailJS)**, login, server-side session cookie, `me`, edit own account, logout revocation, lockout + rate limiting |
+| Email verification | opaque `challenge_id`, bcrypt-hashed code, 10-minute expiry, 5 attempts, single use, resend with 60 s cooldown and old-code invalidation, generic resend response (no account enumeration) |
 | Roles | `customer`, `technician`, `admin` guards on every protected route |
 | Admin | user status management, technician approve/reject/suspend, category CRUD, service CRUD, booking oversight, audited cancellation, dashboard stats |
 | Catalog | areas, categories, services, ranked fuzzy search (exact → alias → keyword → phonetic → typo), category/service/area/price filters, pagination, public technician profile |
 | Technician | profile + visit charge, up to 3 categories, offerings/prices, weekly schedule, incoming requests, accept/reject, start/complete, cancel an accepted job, stats |
 | Customer | booking creation, own booking list/detail, cancel rules, review completed bookings |
-| Privacy | phone + landmark revealed only after a booking is accepted — enforced in the SQL query |
+| Privacy | phone + landmark returned only once a booking is `accepted`/`in_progress`/`completed` — enforced **in the SQL query** |
 | Reviews | one per completed booking, 1–5 rating, public list with average |
-| Database | 14 tables, constraints, indexes, triggers, view, audit history, seed data, `pg_trgm` + `fuzzystrmatch` search extensions |
-| Booking safety | DB-enforced double-booking prevention, price snapshots, configurable expiry + cron sweep + lazy expiry |
+| Notifications | *not implemented* — see [future improvements](#what-is-not-implemented--future-improvements) |
+| Database | 15 tables, constraints, indexes, updated-at triggers, a ratings view, audit history, seed data, `pg_trgm` + `fuzzystrmatch` |
+| Booking safety | DB-enforced double-booking prevention, price snapshots, configurable expiry + cron sweep + lazy expiry, status history |
+| Email | **EmailJS REST API** (`service_id` / `template_id` / public key / private key); no Nodemailer, no SMTP |
+
+---
+
+## What is not implemented / future improvements
+
+These are real gaps against [`TECHNICAL.md`](./TECHNICAL.md). None of them block
+the delivered flows, but they are the honest "what's left" list.
+
+| # | Improvement | Reference | Current state |
+|---|---|---|---|
+| 1 | **Two-step OTP login** (password step → emailed code → session) | §4, §5 | Login is still email + password. The `otp_codes` table and EmailJS sender now exist, so only the two endpoints are missing. |
+| 2 | **Password reset** (emailed code, replace password, log out everywhere) | §5 | `purpose = 'password_reset'` is allowed by the table but no endpoint exists. |
+| 3 | **Notifications table + `GET /api/notifications` + polling bell** | §3, §6, §9 | No `notifications` table; booking changes do not produce in-app notifications yet. |
+| 4 | **Visit-only bookings** (`booking_type = 'visit'`, no service attached) | §6 | Every booking currently needs a `technician_service_id`. |
+| 5 | **Technician days off** (`technician_days_off`) + auto-cancel on that date | §3, §6 | No table; booking creation cannot check days off. |
+| 6 | **Auto-cancel on suspension** (technician/customer) with `cancelled_by = 'system'` | §6 | Suspension immediately blocks login, but open bookings stay alive. |
+| 7 | **DB triggers for row-count rules** (max 3 categories, max 5 services per category, status transitions) | §7 | Max 3 categories and "service must be in a selected category" are backend checks only; **max 5 services per category is not enforced at all**. |
+| 8 | **Customer slot unique index** `(customer_id, booking_date, slot)` | §6, §10 | Only the technician-side index exists. |
+| 9 | **Include `completed` in the active-slot index** | §6 | Index covers `pending, accepted, in_progress` only. |
+| 10 | **Numbered migration files** (`001_…` … `00N_…`) | §2 | A single drop-and-recreate `database/schema.sql` + `seed.sql`. |
+| 11 | **24-hour session lifetime** | §4 | Default is 168 h (`SESSION_TTL_HOURS`); it is a config change, not code. |
+| 12 | **Centralised constants / split `admin.service.js`** | — | Currency strings and limits are repeated; `admin.service.js` is the largest module. |
+| 13 | **Frontend (React)** | §1 | Not part of this repository. |
+| 14 | Payments, commission, in-app chat, GPS/maps, multi-city, bidding, native app | Scope doc | Explicitly out of scope for the college prototype. |
+
+`otp_codes.purpose` already accepts `login` and `password_reset`, so items 1
+and 2 can reuse the same table, hashing helpers and EmailJS sender.
 
 ---
 
@@ -39,15 +77,17 @@ Express 5 + PostgreSQL backend for the HireATech home-services marketplace
 | Database | PostgreSQL 16 (local; SSL switch for remote) |
 | DB access | `pg` with **parameterized raw SQL** — no ORM |
 | Auth | server-side sessions + httpOnly cookie, SHA-256 token hashes, bcrypt passwords |
+| Email | **EmailJS REST API** called with `fetch` (no SDK, no Nodemailer) |
 | Validation | `express-validator` |
-| Security | helmet, role guards, CORS with credentials, login rate limit, account lockout |
+| Security | helmet, role guards, CORS with credentials, login/register/OTP rate limits, account lockout |
 | Background work | `node-cron` booking expiry sweep + session cleanup |
 
 ---
 
 ## Quick start
 
-**Prerequisites:** Node.js 20+, PostgreSQL 16 running locally.
+**Prerequisites:** Node.js 20+, PostgreSQL 16 running locally, and an EmailJS
+account (free tier is enough) for registration codes.
 
 ```bash
 # 1. Install dependencies
@@ -55,7 +95,7 @@ npm install
 
 # 2. Configure environment
 cp .env.example .env
-# edit .env: set DB_PASSWORD (session/auth settings have safe defaults)
+# edit .env: DB_PASSWORD + the four EMAILJS_* values
 
 # 3. Create database, tables and seed data (one command)
 npm run db:setup
@@ -74,14 +114,93 @@ sudo service postgresql start
 
 ### Demo accounts (from seed)
 
+All three are pre-verified, so they log in directly.
+
 | Role | Email | Password |
 |---|---|---|
 | Admin | admin@hireatech.local | Admin@123 |
 | Technician | tech@hireatech.local | Tech@123 |
 | Customer | customer@hireatech.local | Customer@123 |
 
-Seed also includes 10 Birtamod areas, 6 categories, 31 predefined services, and
-one approved technician with 5 offerings and a Mon–Sat schedule.
+Seed also includes 10 Birtamod areas, 6 categories, 31 predefined services,
+95 search aliases, one approved technician with 5 offerings, a Mon–Sat schedule,
+and landmarks for the demo technician/customer.
+
+---
+
+## EmailJS setup (registration codes)
+
+Registration creates the account but the user cannot log in until a 6-digit
+code proves ownership of the email. The code is sent with EmailJS.
+
+### 1. Create the service and template
+
+1. Sign up at <https://www.emailjs.com>.
+2. **Email Services** → add a service (Gmail works on the free tier).
+3. **Email Templates** → create a template containing:
+   - `To Email`: `{{email}}` (dynamic recipient),
+   - subject/body using `{{passcode}}` and optionally `{{app_name}}`,
+     `{{expiry_minutes}}`.
+
+   Example body:
+
+   ```
+   Your HireATech verification code is {{passcode}}.
+   It expires in {{expiry_minutes}} minutes.
+   ```
+
+   Both `{{email}}` and `{{passcode}}` are sent by the backend. Extra aliases
+   (`{{to_email}}`, `{{otp}}`, `{{code}}`, `{{user_email}}`) are also included,
+   so an existing template usually needs no changes.
+4. **Account → General** → copy the **Service ID**, **Template ID** and
+   **Public Key**.
+5. **Account → Security** → enable API access for server-side / non-browser
+   applications, then copy the **Private Key**.
+
+> Without the server-side API toggle, EmailJS answers
+> `403 API access from server-side environments is disabled` and the backend
+> reports `email_sent: false`. The code is then printed in the console when
+> `PRINT_CODES_TO_CONSOLE=true` (development only).
+
+### 2. Fill `.env`
+
+```ini
+EMAILJS_SERVICE_ID=service_xxxxxxx
+EMAILJS_TEMPLATE_ID=template_xxxxxxx
+EMAILJS_PUBLIC_KEY=xxxxxxxxxxxxxxxx
+EMAILJS_PRIVATE_KEY=xxxxxxxxxxxxxxxx
+OTP_EMAIL_TTL_MINUTES=10
+OTP_MAX_ATTEMPTS=5
+OTP_RESEND_COOLDOWN_SECONDS=60
+PRINT_CODES_TO_CONSOLE=false
+```
+
+`.env` is gitignored. `.env.example` only contains placeholders.
+
+### 3. Try it
+
+```bash
+curl -X POST http://localhost:4000/api/auth/register/customer \
+  -H 'Content-Type: application/json' \
+  -d '{"full_name":"Test User","email":"you@example.com","password":"Secret@123","area_id":1}'
+```
+
+The `201` response contains `data.verification.challenge_id` and
+`data.verification.email_sent`. Submit the code:
+
+```bash
+curl -X POST http://localhost:4000/api/auth/verify-email \
+  -H 'Content-Type: application/json' \
+  -d '{"challenge_id":"<from the response>","code":"<from the email>"}'
+```
+
+Success sets the session cookie and returns the user — no separate login needed.
+
+### 4. Tests
+
+`npm run test:api` sets `OTP_TEST_CODE=246810` for the API process, so the
+suites can complete verification without a mailbox. EmailJS is not called in
+tests.
 
 ---
 
@@ -105,6 +224,16 @@ one approved technician with 5 offerings and a Mon–Sat schedule.
 | `AUTH_LOCKOUT_MINUTES` | `15` | lockout duration |
 | `AUTH_RATE_LIMIT_MAX` | `50` | login requests per IP per 15 minutes |
 | `AUTH_REGISTER_LIMIT_MAX` | `50` | registration requests per IP per hour |
+| `AUTH_OTP_LIMIT_MAX` | `30` | verify/resend requests per IP per 15 minutes |
+| `EMAILJS_SERVICE_ID` | — | EmailJS service |
+| `EMAILJS_TEMPLATE_ID` | — | EmailJS template |
+| `EMAILJS_PUBLIC_KEY` | — | EmailJS public key (`user_id` in the API) |
+| `EMAILJS_PRIVATE_KEY` | — | EmailJS private key (`accessToken`) |
+| `EMAILJS_API_URL` | `https://api.emailjs.com/api/v1.0/email/send` | override for a mock/proxy |
+| `OTP_EMAIL_TTL_MINUTES` | `10` | verification-code lifetime |
+| `OTP_MAX_ATTEMPTS` | `5` | wrong codes before the code dies |
+| `OTP_RESEND_COOLDOWN_SECONDS` | `60` | minimum gap between resends |
+| `PRINT_CODES_TO_CONSOLE` | `false` | dev fallback: print codes when EmailJS is unavailable |
 | `BOOKING_RESPONSE_TIMEOUT_MINUTES` | `120` | technician response window |
 | `BOOKING_EXPIRY_CRON` | `*/30 * * * * *` | sweep interval |
 
@@ -137,15 +266,16 @@ HireATech_College_Project/
 ├── HireATech_College_Project_Scope.md
 │
 ├── context/                    # all project docs, kept together
-│   ├── README.md               # main project README
+│   ├── README.md               # this file
 │   ├── HANDOFF.md              # full project journal / handoff
 │   ├── API.md                  # full endpoint contract
 │   ├── ERD.md                  # Mermaid ER diagram + cardinalities
-│   └── DBMS_NOTES.md           # viva notes: normalization, transactions, locking
+│   ├── DBMS_NOTES.md           # viva notes: normalization, transactions, locking
+│   └── TECHNICAL.md            # original technical specification
 │
 ├── database/
 │   ├── create_database.sql
-│   ├── schema.sql              # 14 tables, constraints, indexes, view, trigger
+│   ├── schema.sql              # 15 tables, constraints, indexes, view
 │   └── seed.sql                # areas, catalog, aliases, settings, demo users
 │
 ├── scripts/
@@ -156,19 +286,19 @@ HireATech_College_Project/
 │   ├── server.js               # startup, cron, graceful shutdown
 │   │
 │   ├── config/
-│   │   ├── env.js              # env parsing + validation
+│   │   ├── env.js              # env parsing (DB, session, EmailJS, OTP, booking)
 │   │   └── db.js               # pg Pool, query(), withTransaction()
 │   │
 │   ├── middleware/
 │   │   ├── auth.js             # session cookie -> req.user (DB status re-check)
 │   │   ├── authorize.js        # role guard
-│   │   ├── rateLimit.js        # per-IP caps on login/register
+│   │   ├── rateLimit.js        # per-IP caps on login/register/OTP
 │   │   ├── validate.js         # express-validator -> 422
 │   │   ├── errorHandler.js     # HttpError + PostgreSQL error mapping
 │   │   └── notFound.js
 │   │
 │   ├── modules/
-│   │   ├── auth/               # routes / controller / service / validation
+│   │   ├── auth/               # routes / controller / service / otp.service / validation
 │   │   ├── catalog/            # areas, categories, services, technician search
 │   │   ├── admin/              # users, approvals, catalog CRUD, bookings, stats
 │   │   ├── technicians/        # profile, offering, schedule, requests
@@ -184,17 +314,20 @@ HireATech_College_Project/
 │   │
 │   └── utils/
 │       ├── asyncHandler.js
+│       ├── emailjs.js          # EmailJS REST sender + console fallback
 │       ├── httpError.js
+│       ├── otp.js              # code/challenge generation + bcrypt hashing
 │       ├── session.js          # token generation/hash + cookie helpers
 │       ├── pagination.js
 │       └── password.js
 │
 └── tests/
     ├── run.js                  # starts API on :4100, runs all suites
-    ├── admin.test.js           # 18 checks
-    ├── technician.test.js      # 22 checks
-    ├── bookings.test.js        # 23 checks
-    └── auth.test.js            # 13 checks
+    ├── admin.test.js           # 20 checks
+    ├── technician.test.js      # 26 checks
+    ├── bookings.test.js        # 35 checks
+    ├── auth.test.js            # 33 checks (includes email verification)
+    └── catalog.test.js         # 18 checks
 ```
 
 Each module follows the same layer flow:
@@ -214,12 +347,13 @@ Full contract with request bodies and responses: [`API.md`](./API.md).
 | Mount | Module | Auth | Endpoints |
 |---|---|---|---|
 | `/api` | health + root | public | 2 |
-| `/api/auth` | auth | public + session cookie | 6 |
+| `/api/auth` | auth | public + session cookie | 8 |
 | `/api/catalog` | catalog | public | 5 |
 | `/api/admin` | admin | session + admin | 15 |
 | `/api/technician` | technician | session + technician | 14 |
 | `/api/bookings` | bookings | session + customer | 5 |
 | `/api/reviews` | reviews | public | 1 |
+| **Total** | | | **50** |
 
 Search example:
 
@@ -230,6 +364,37 @@ GET /api/catalog/technicians?q=tap&category_id=1&area_id=1&min_price=300&max_pri
 `q` is fuzzy: exact names, service aliases (`faucet fitting`), typos
 (`tap fixtur`) and sound-alikes (`toilett`) all match, and the response says
 how (`match_rank`, `matched_via`, `matched_service`).
+
+---
+
+## Auth and email verification
+
+```
+POST /auth/register/customer
+        │  creates user (email_verified_at = NULL) + otp_codes row
+        │  sends 6-digit code via EmailJS
+        ▼
+   { challenge_id, expires_at, email_sent }
+        │
+        │  user reads the inbox
+        ▼
+POST /auth/verify-email { challenge_id, code }
+        │  code is single-use, expires in 10 min, dies after 5 wrong tries
+        ▼
+   200 + Set-Cookie: hat_session=...   (logged in, email_verified_at set)
+```
+
+Details:
+
+- The response **never** contains the code; only `challenge_id` (stored as
+  SHA-256) and the masked delivery status.
+- The code itself is bcrypt-hashed in `otp_codes.code_hash`.
+- A wrong code increments `attempts` atomically; the 5th wrong try burns the code.
+- Resending invalidates the previous code, keeps the response generic, and is
+  throttled to one per 60 s per account.
+- `POST /auth/login` returns `403` until `email_verified_at` is set, even with
+  the right password.
+- Seeded demo accounts are pre-verified.
 
 ---
 
@@ -310,7 +475,7 @@ CREATE UNIQUE INDEX uq_bookings_active_slot
 `bookings` stores `service_price_snapshot`, `visit_charge_snapshot` and
 `estimated_total`. Later price edits never change historical totals.
 
-### Auth
+### Auth internals
 
 - Passwords: bcrypt, cost 10.
 - Login creates a row in `sessions`; the browser gets a random 256-bit token in
@@ -320,7 +485,22 @@ CREATE UNIQUE INDEX uq_bookings_active_slot
   expiry and suspended/deleted accounts take effect immediately.
 - Logout deletes the session row and clears the cookie.
 - After 5 failed passwords the account is locked for 15 minutes (`429`), and
-  login/register endpoints are rate-limited per IP (see env table).
+  login/register/OTP endpoints are rate-limited per IP.
+
+### Search
+
+`pg_trgm` + `fuzzystrmatch` rank candidates inside one SQL query:
+
+| Rank | Rule | Example |
+|---|---|---|
+| 1 | exact service name | `Leaking Tap Repair` |
+| 2 | alias | `faucet fitting` |
+| 3 | keyword / category | `plumbing` |
+| 4 | phonetic (`soundex`, `dmetaphone`) | `toilett` |
+| 5 | trigram similarity / typo | `tap fixtur` |
+
+Only approved, active technicians are returned; each row includes the price,
+visit charge and average rating.
 
 ### Soft deletes
 
@@ -339,15 +519,15 @@ deactivates its services. Technician offerings behave the same way.
 
 ## Database
 
-14 tables: `areas`, `users`, `technician_profiles`, `categories`, `services`,
+**15 tables:** `areas`, `users`, `technician_profiles`, `categories`, `services`,
 `service_aliases`, `technician_categories`, `technician_services`,
 `technician_schedules`, `bookings`, `reviews`, `platform_settings`,
-`booking_status_history`, `sessions`.
+`booking_status_history`, `sessions`, `otp_codes`.
 
 DBMS concepts demonstrated: primary/foreign keys, UNIQUE, NOT NULL, CHECK,
 1:N and M:N relationships, junction tables, normalization, JOINs, GROUP BY
-aggregates, transactions, indexes, CRUD, a view, a trigger, and PostgreSQL
-extensions (`pg_trgm`, `fuzzystrmatch`) for fuzzy + phonetic search.
+aggregates, transactions, indexes, CRUD, a view, updated-at triggers, and
+PostgreSQL extensions (`pg_trgm`, `fuzzystrmatch`) for fuzzy + phonetic search.
 
 Details: [`ERD.md`](./ERD.md) and [`DBMS_NOTES.md`](./DBMS_NOTES.md).
 
@@ -361,16 +541,17 @@ npm run test:api
 
 Starts the API on port `4100`, runs five integration suites against the real
 database, then shuts the server down. Each suite creates its own data and cleans
-it up.
+it up. The API is started with `OTP_TEST_CODE=246810`, so email verification is
+exercised end to end without sending mail.
 
 | Suite | Covers | Checks |
 |---|---|---|
 | `admin.test.js` | approval flow, catalog CRUD, user status, audited cancellation | 20 |
 | `technician.test.js` | profile, max-3 categories, offerings, schedule, job progression, technician cancellation, expiry | 26 |
 | `bookings.test.js` | create, 409 double-booking, snapshots, cancel rules, reviews, lazy expiry, contact privacy | 35 |
-| `auth.test.js` | registration, bcrypt hash, session cookie, logout revocation, lockout | 13 |
+| `auth.test.js` | **email verification (challenge, hashed code, single use, expiry, attempt limit, resend)**, registration, bcrypt hash, session cookie, logout revocation, lockout | 33 |
 | `catalog.test.js` | ranked fuzzy search: exact, alias, keyword, phonetic, typo, injection | 18 |
-| **Total** | | **112** |
+| **Total** | | **132** |
 
 ---
 
@@ -384,6 +565,10 @@ it up.
 | `EADDRINUSE :4000` | change `PORT` in `.env` or stop the other process |
 | Seed fails with duplicate key | run `npm run db:reset` (drops and recreates tables) |
 | `/api/health` returns 503 | API is up but the DB connection failed; check `.env` and that PostgreSQL is running |
+| Registration returns `email_sent: false` | check `EMAILJS_*`; EmailJS must have **server-side API access enabled** (Account → Security). The 403 error text says so. |
+| Code never arrives but `email_sent: true` | check the EmailJS template `To Email` is `{{email}}` and the service is active; check spam |
+| `403 Email address is not verified` on login | complete `POST /auth/verify-email`; demo seed accounts are already verified |
+| Tests fail with unknown OTP | run `npm run test:api` (it sets `OTP_TEST_CODE`); a direct `node tests/auth.test.js` needs the same env var on the server |
 
 ---
 
@@ -391,9 +576,8 @@ it up.
 
 Online payments, platform commission, in-app chat, GPS/maps/live tracking,
 multi-city expansion, job bidding, native mobile app, semantic (embedding)
-search, production monitoring/scaling.
-
-The React frontend is handled separately and is not part of this repository.
+search, production monitoring/scaling, and the React frontend (separate
+repository).
 
 ---
 
@@ -403,5 +587,5 @@ The React frontend is handled separately and is not part of this repository.
 - `.env` is local and gitignored; copy `.env.example` and fill it in elsewhere.
 - PostgreSQL 16 is enabled at boot on this machine (`systemctl enable postgresql`).
 - Run `npm run test:api` after any change to confirm the core flows still pass.
-- The folder is not a git repository yet; run `git init` if version control is
-  wanted (`.gitignore` is already in place).
+- `context/HANDOFF.md` keeps the full chronological journal, including the three
+  `TECHNICAL.md` feature deliveries and the email-verification section.

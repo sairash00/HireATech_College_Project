@@ -31,4 +31,11 @@ const registerLimiter = buildLimiter({
   message: 'Too many registration attempts. Please try again later.',
 });
 
-module.exports = { loginLimiter, registerLimiter };
+// Verify / resend endpoints. Per-code attempts (5) are enforced in the DB.
+const otpLimiter = buildLimiter({
+  windowMs: 15 * 60 * 1000,
+  limit: Number(process.env.AUTH_OTP_LIMIT_MAX || 30),
+  message: 'Too many code requests. Please try again later.',
+});
+
+module.exports = { loginLimiter, registerLimiter, otpLimiter };

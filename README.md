@@ -21,9 +21,15 @@ Additional database docs:
 
 ```bash
 npm install
+cp .env.example .env      # set DB_PASSWORD + the four EMAILJS_* values
 npm run db:setup
 npm run dev
 npm run test:api
 ```
+
+Registration now sends a 6-digit verification code through **EmailJS**; the
+EmailJS account must allow server-side API access. See
+[`context/README.md`](./context/README.md#emailjs-setup-registration-codes) for
+the full setup and the list of features that are intentionally left for later.
 
 Scope: [`HireATech_College_Project_Scope.md`](./HireATech_College_Project_Scope.md)

@@ -5,18 +5,20 @@ const env = require('../../config/env');
 const HttpError = require('../../utils/httpError');
 const { hashPassword, verifyPassword } = require('../../utils/password');
 const { createSessionToken, hashSessionToken } = require('../../utils/session');
+const otpService = require('./otp.service');
 
 // Used to keep login timing similar whether or not the email exists.
 const DUMMY_HASH = '$2b$10$Z1kujhZLH8Z1yW9pozTJhO4Q82kVgVv4oHWtTwKSg2kmlbvBhonBK';
 
 const USER_COLUMNS = `
-  user_id, full_name, email, phone, landmark, role, area_id, account_status, created_at
+  user_id, full_name, email, phone, landmark, role, area_id, account_status,
+  email_verified_at, created_at
 `;
 
 async function findUserByEmail(email) {
   const { rows } = await db.query(
     `SELECT user_id, full_name, email, phone, password_hash, role, area_id,
-            account_status, failed_login_attempts, locked_until
+            account_status, email_verified_at, failed_login_attempts, locked_until
        FROM users
       WHERE email = $1`,
     [email.toLowerCase()],
@@ -87,7 +89,12 @@ async function registerCustomer({ fullName, email, phone, password, areaId, land
         areaId || null,
       ],
     );
-    return rows[0];
+    const user = rows[0];
+    const verification = await otpService.issue(client, {
+      userId: user.user_id,
+      purpose: 'email_verification',
+    });
+    return { user, verification };
   });
 }
 
@@ -128,7 +135,15 @@ async function registerTechnician({
       [technician.user_id, bio || null],
     );
 
-    return { ...technician, approval_status: 'pending' };
+    const verification = await otpService.issue(client, {
+      userId: technician.user_id,
+      purpose: 'email_verification',
+    });
+
+    return {
+      user: { ...technician, approval_status: 'pending' },
+      verification,
+    };
   });
 }
 
@@ -156,6 +171,13 @@ async function login({ email, password, userAgent, ipAddress }) {
 
   if (user.account_status !== 'active') {
     throw HttpError.forbidden('Account is suspended or deactivated');
+  }
+
+  // Email ownership is proved once, at registration (see verifyEmail below).
+  if (!user.email_verified_at) {
+    throw HttpError.forbidden(
+      'Email address is not verified. Check your inbox or request a new code.',
+    );
   }
 
   await db.query(
@@ -187,10 +209,96 @@ async function login({ email, password, userAgent, ipAddress }) {
   };
 }
 
+/**
+ * Complete registration by proving ownership of the email address.
+ *
+ * The code works once, expires, and dies after `max_attempts` wrong tries.
+ * A successful verification also opens a session, so the user lands logged in
+ * (that is the "authentication" part of the registration flow).
+ */
+async function verifyEmail({ challengeId, code, userAgent, ipAddress }) {
+  const record = await otpService.findByChallenge(challengeId, 'email_verification');
+  if (!record) throw HttpError.badRequest('Invalid or expired verification code');
+
+  if (record.used_at) {
+    throw HttpError.badRequest('This verification code has already been used');
+  }
+
+  if (new Date(record.expires_at).getTime() <= Date.now()) {
+    await otpService.markUsed(record.otp_id);
+    throw HttpError.badRequest('This verification code has expired. Request a new one.');
+  }
+
+  if (record.attempts >= record.max_attempts) {
+    await otpService.markUsed(record.otp_id);
+    throw HttpError.badRequest(
+      'Too many invalid attempts. Request a new verification code.',
+    );
+  }
+
+  if (record.account_status !== 'active') {
+    throw HttpError.forbidden('Account is suspended or deactivated');
+  }
+
+  const codeOk = await otpService.verifyCode(code, record.code_hash);
+  if (!codeOk) {
+    const after = await otpService.recordFailedAttempt(record.otp_id);
+    const remaining = Math.max(0, after.max_attempts - after.attempts);
+    throw HttpError.badRequest(
+      remaining > 0
+        ? `Invalid verification code. ${remaining} attempt${remaining === 1 ? '' : 's'} remaining.`
+        : 'Too many invalid attempts. Request a new verification code.',
+    );
+  }
+
+  // Atomic single-use guard: two simultaneous verifications cannot both win.
+  const consumed = await otpService.consume(record.otp_id);
+  if (!consumed) {
+    throw HttpError.badRequest('This verification code has already been used');
+  }
+
+  await db.query(
+    `UPDATE users
+        SET email_verified_at = now()
+      WHERE user_id = $1 AND email_verified_at IS NULL`,
+    [record.user_id],
+  );
+
+  const user = await getMe(record.user_id);
+  const session = await createSession(record.user_id, { userAgent, ipAddress });
+  return { user, session };
+}
+
+/**
+ * Send a fresh verification code. The response is deliberately identical for
+ * every email address, so account existence is never revealed.
+ */
+async function resendVerification({ email }) {
+  const user = await findUserByEmail(email);
+  if (!user || user.email_verified_at || user.account_status !== 'active') {
+    return { sent: false };
+  }
+
+  const last = await otpService.lastIssuedAt(user.user_id, 'email_verification');
+  const cooldownMs = env.otp.resendCooldownSeconds * 1000;
+  if (last && Date.now() - new Date(last).getTime() < cooldownMs) {
+    return { sent: false };
+  }
+
+  const verification = await db.withTransaction((client) =>
+    otpService.issue(client, {
+      userId: user.user_id,
+      purpose: 'email_verification',
+    }),
+  );
+
+  return { sent: true, user, verification };
+}
+
 async function getMe(userId) {
   const { rows } = await db.query(
     `SELECT u.user_id, u.full_name, u.email, u.phone, u.landmark, u.role, u.area_id,
-            u.account_status, u.created_at,
+            u.account_status, u.email_verified_at, u.created_at,
             a.area_name,
             tp.bio, tp.visit_charge, tp.approval_status
        FROM users u
@@ -228,6 +336,8 @@ module.exports = {
   registerCustomer,
   registerTechnician,
   login,
+  verifyEmail,
+  resendVerification,
   getMe,
   updateMe,
   destroySession,

@@ -5,7 +5,7 @@ const controller = require('./auth.controller');
 const validation = require('./auth.validation');
 const validate = require('../../middleware/validate');
 const authenticate = require('../../middleware/auth');
-const { loginLimiter, registerLimiter } = require('../../middleware/rateLimit');
+const { loginLimiter, registerLimiter, otpLimiter } = require('../../middleware/rateLimit');
 const asyncHandler = require('../../utils/asyncHandler');
 
 const router = express.Router();
@@ -32,6 +32,22 @@ router.post(
   validation.login,
   validate,
   asyncHandler(controller.login),
+);
+
+router.post(
+  '/verify-email',
+  otpLimiter,
+  validation.verifyEmail,
+  validate,
+  asyncHandler(controller.verifyEmail),
+);
+
+router.post(
+  '/resend-verification',
+  otpLimiter,
+  validation.resendVerification,
+  validate,
+  asyncHandler(controller.resendVerification),
 );
 
 router.post('/logout', authenticate, asyncHandler(controller.logout));

@@ -30,6 +30,29 @@ const env = {
     lockoutMinutes: Number(process.env.AUTH_LOCKOUT_MINUTES || 15),
   },
 
+  // EmailJS REST API (https://www.emailjs.com/docs/rest-api/send/).
+  // `publicKey` is the browser-style "public key" (EmailJS calls it user_id);
+  // `privateKey` is the optional access token that lets the server send.
+  email: {
+    serviceId: process.env.EMAILJS_SERVICE_ID || '',
+    templateId: process.env.EMAILJS_TEMPLATE_ID || '',
+    publicKey: process.env.EMAILJS_PUBLIC_KEY || '',
+    privateKey: process.env.EMAILJS_PRIVATE_KEY || '',
+    apiUrl:
+      process.env.EMAILJS_API_URL || 'https://api.emailjs.com/api/v1.0/email/send',
+  },
+
+  // One-time email codes (registration verification today, OTP login and
+  // password reset later — context/TECHNICAL.md section 5).
+  otp: {
+    emailTtlMinutes: Number(process.env.OTP_EMAIL_TTL_MINUTES || 10),
+    maxAttempts: Number(process.env.OTP_MAX_ATTEMPTS || 5),
+    resendCooldownSeconds: Number(process.env.OTP_RESEND_COOLDOWN_SECONDS || 60),
+    // Tests pin the code so the flow can be completed without reading email.
+    testCode: process.env.OTP_TEST_CODE || null,
+    printToConsole: process.env.PRINT_CODES_TO_CONSOLE === 'true',
+  },
+
   booking: {
     responseTimeoutMinutes: Number(process.env.BOOKING_RESPONSE_TIMEOUT_MINUTES || 120),
     expiryCron: process.env.BOOKING_EXPIRY_CRON || '*/30 * * * * *',

@@ -14,6 +14,7 @@ BEGIN;
 CREATE EXTENSION IF NOT EXISTS pg_trgm;
 CREATE EXTENSION IF NOT EXISTS fuzzystrmatch;
 
+DROP TABLE IF EXISTS otp_codes CASCADE;
 DROP TABLE IF EXISTS sessions CASCADE;
 DROP TABLE IF EXISTS booking_status_history CASCADE;
 DROP TABLE IF EXISTS reviews CASCADE;
@@ -68,6 +69,9 @@ CREATE TABLE users (
   area_id        INTEGER REFERENCES areas(area_id) ON DELETE SET NULL,
   account_status VARCHAR(20) NOT NULL DEFAULT 'active'
                  CHECK (account_status IN ('active', 'suspended', 'deactivated')),
+  -- NULL until the user proves ownership of the email with a one-time code
+  -- (context/TECHNICAL.md sections 4 and 5). Seeded demo accounts are verified.
+  email_verified_at TIMESTAMPTZ,
   failed_login_attempts INTEGER NOT NULL DEFAULT 0
                  CHECK (failed_login_attempts >= 0),
   locked_until   TIMESTAMPTZ,
@@ -341,6 +345,30 @@ CREATE TABLE sessions (
 
 CREATE INDEX idx_sessions_user ON sessions (user_id);
 CREATE INDEX idx_sessions_expires ON sessions (expires_at);
+
+-- -----------------------------------------------------------------------------
+-- 15. otp_codes — one-time email codes (context/TECHNICAL.md section 5)
+--
+-- The public `challenge_id` is returned to the client; only its SHA-256 hash is
+-- stored. The 6-digit code itself is stored as a bcrypt hash. One row serves
+-- email verification now and login / password reset later.
+-- -----------------------------------------------------------------------------
+CREATE TABLE otp_codes (
+  otp_id         SERIAL PRIMARY KEY,
+  user_id        INTEGER NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+  purpose        VARCHAR(30) NOT NULL
+                 CHECK (purpose IN ('email_verification', 'login', 'password_reset')),
+  challenge_hash CHAR(64) NOT NULL UNIQUE,
+  code_hash      TEXT NOT NULL,
+  expires_at     TIMESTAMPTZ NOT NULL,
+  attempts       SMALLINT NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+  max_attempts   SMALLINT NOT NULL DEFAULT 5 CHECK (max_attempts > 0),
+  used_at        TIMESTAMPTZ,
+  created_at     TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX idx_otp_codes_user ON otp_codes (user_id, purpose, created_at DESC);
+CREATE INDEX idx_otp_codes_expiry ON otp_codes (expires_at) WHERE used_at IS NULL;
 
 -- -----------------------------------------------------------------------------
 -- Reporting view: technician rating summary

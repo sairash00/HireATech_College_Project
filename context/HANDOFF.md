@@ -13,15 +13,16 @@
 
 | Item | State |
 |---|---|
-| Backend scope | **Complete** (no frontend in this repo) |
-| Endpoints | **48** across 6 modules + health/root |
+| Backend scope | **Complete** for the delivered feature set (no frontend in this repo) |
+| Endpoints | **50** across 6 modules + health/root |
 | Auth | **Server-side sessions + httpOnly cookie** (switched from JWT on 2026-11-30) |
+| Email verification | **6-digit code at registration via EmailJS**, added 2026-12-01 |
 | Search | **Fuzzy + phonetic** (`pg_trgm` + `fuzzystrmatch`), added 2026-11-30 |
 | Cancellation audit | **`bookings.cancelled_by`** (`customer`/`technician`/`admin`/`system`), added 2026-11-30 |
 | Contact privacy | **phone + landmark gated in SQL** until a booking is accepted, 2026-11-30 |
-| Integration tests | **112/112 passing** (`npm run test:api`) |
+| Integration tests | **132/132 passing** (`npm run test:api`) |
 | Final smoke check | **51/51 passing** (routes, auth, tokens, guards, headers, DB objects) |
-| Database | PostgreSQL 16, database `hireatech`, 14 tables, schema + seed applied |
+| Database | PostgreSQL 16, database `hireatech`, **15 tables**, schema + seed applied |
 | PostgreSQL service | Running and **enabled at boot** |
 | Docs | README, API, ERD, DBMS notes, this handoff — all grouped in `context/` |
 | Git | Folder **is a git repository** (first commit `e617b02`) |
@@ -99,6 +100,13 @@ These were the actual requests, in order. Future sessions should respect them.
     → Section 1 (search) delivered on 2026-11-30 — see Section 17. Section 2
       (`cancelled_by`) delivered on 2026-11-30 — see Section 18. Section 3
       (phone/landmark privacy gating) delivered on 2026-11-30 — see Section 19.
+
+14. **Add OTP registration authentication with EmailJS (not Nodemailer).**
+    - "add the nodemailer otp registration authentication use emailjs as the
+      emailing agent not nodemailer… ask me when you need [the keys]"
+    → Email-verification flow delivered on 2026-12-01 — see Section 21.
+      Two-step OTP login and password reset remain future work.
+
 ---
 
 ## 3. Decisions and deviations from the original scope
@@ -240,7 +248,7 @@ src/
 ```
 database/
   create_database.sql
-  schema.sql     # 14 tables, constraints, indexes, view, trigger
+  schema.sql     # 15 tables, constraints, indexes, view, trigger
   seed.sql       # 10 areas, 6 categories, 31 services, 95 service aliases,
                  # 3 users, 5 offerings, 18 schedule rows
 scripts/
@@ -275,10 +283,10 @@ context/
 
 ## 6. Database design summary
 
-14 tables: `areas`, `users`, `technician_profiles`, `categories`, `services`,
+15 tables: `areas`, `users`, `technician_profiles`, `categories`, `services`,
 `service_aliases`, `technician_categories`, `technician_services`,
 `technician_schedules`, `bookings`, `reviews`, `platform_settings`,
-`booking_status_history`, `sessions`.
+`booking_status_history`, `sessions`, `otp_codes`.
 
 Key points:
 
@@ -584,6 +592,7 @@ Improvements that would push toward 90:
 users                 3
 bookings              0
 reviews               0
+otp_codes             0
 categories            6
 services             31
 service_aliases      95
@@ -592,6 +601,8 @@ technician_schedules 18
 ```
 
 The test suites cleaned up after themselves; the database is in seed state.
+`pg_tables` reports **15** application tables (the 14 previous ones plus
+`otp_codes`).
 
 ---
 
@@ -615,8 +626,15 @@ Health: `GET http://localhost:4000/api/health`
 `.env` keys: `PORT`, `CORS_ORIGIN`, `DB_*`, `DB_SSL`, `SESSION_COOKIE_NAME`,
 `SESSION_TTL_HOURS`, `COOKIE_SECURE`, `AUTH_MAX_FAILED_LOGINS`,
 `AUTH_LOCKOUT_MINUTES`, `AUTH_RATE_LIMIT_MAX`, `AUTH_REGISTER_LIMIT_MAX`,
-`BOOKING_RESPONSE_TIMEOUT_MINUTES`, `BOOKING_EXPIRY_CRON`.
+`AUTH_OTP_LIMIT_MAX`, `EMAILJS_SERVICE_ID`, `EMAILJS_TEMPLATE_ID`,
+`EMAILJS_PUBLIC_KEY`, `EMAILJS_PRIVATE_KEY`, `EMAILJS_API_URL`,
+`OTP_EMAIL_TTL_MINUTES`, `OTP_MAX_ATTEMPTS`, `OTP_RESEND_COOLDOWN_SECONDS`,
+`PRINT_CODES_TO_CONSOLE`, `BOOKING_RESPONSE_TIMEOUT_MINUTES`,
+`BOOKING_EXPIRY_CRON`.
 Secrets are **not** recorded here.
+
+Demo accounts are seeded with `email_verified_at = now()`, so they log in
+without a code.
 
 ---
 
@@ -628,6 +646,11 @@ Secrets are **not** recorded here.
 - Numeric columns come back as strings from `pg`.
 - Tests are integration-only and depend on seed ids 2 and 3.
 - `admin.service.js` is large; constants are repeated.
+- EmailJS must have **server-side/hybrid API access** enabled. If it does not,
+  registration still succeeds but returns `email_sent: false`; the code is only
+  printed when `PRINT_CODES_TO_CONSOLE=true` (development).
+- `npm run test:api` pins `OTP_TEST_CODE=246810`; running a suite directly needs
+  the same value on the API process.
 - Git history starts at `e617b02`; commit after this upgrade if desired.
 
 Resolved on 2026-11-30: login/register rate limiting, account lockout, and
@@ -741,9 +764,10 @@ This section documents all planned upgrades and feature enhancements identified 
 
 ### Phase 1: Authentication & Communication Enhancements
 1. **Email OTP Verification & Password Reset**
-   - 2-step login: Password check followed by emailed 6-digit OTP (`otp_codes` table).
-   - Password reset flow using secure single-use OTP challenges.
-   - Integration with Nodemailer (Gmail app password / SMTP transport).
+   - ✅ **Registration email verification delivered 2026-12-01** with the
+     `otp_codes` table and **EmailJS** (not Nodemailer) — see Section 21.
+   - Still to do: 2-step login (password → emailed code → session) and the
+     password-reset flow, reusing the same table and sender.
 
 ### Phase 2: Search Engine & Catalog Upgrades
 2. **Trigram & Phonetic Search (`TECHNICAL.md` Section 8)** — ✅ **delivered 2026-11-30**
@@ -1028,20 +1052,154 @@ value afterwards).
 
 ## 20. Remaining `TECHNICAL.md` gaps (not implemented yet)
 
-The three sections above are done. The rest of `context/TECHNICAL.md` is still
-open — see Section 16 for the roadmap:
+The three sections above are done, and registration email verification was added
+on 2026-12-01 (Section 21). The rest of `context/TECHNICAL.md` is still open:
 
-1. **Email OTP login + password reset** (`otp_codes` table, Nodemailer).
-2. **Notifications** table + `GET /api/notifications` + same-transaction writes.
-3. **Visit-only bookings** (`booking_type = 'visit'`, no service attached).
-4. **Technician days off** (`technician_days_off` + auto-cancel with
+1. **Two-step OTP login** — password step → emailed code → session
+   (`TECHNICAL.md` §4). The `otp_codes` table, hashing helpers and EmailJS
+   sender already exist; only the two challenge endpoints are missing.
+2. **Password reset** — reuse `otp_codes.purpose = 'password_reset'`, then
+   delete all of the user's sessions.
+3. **Notifications** table + `GET /api/notifications` + same-transaction writes.
+4. **Visit-only bookings** (`booking_type = 'visit'`, no service attached).
+5. **Technician days off** (`technician_days_off` + auto-cancel with
    `cancelled_by = 'system'` — the column now exists, the table does not).
-5. **Extra DB triggers** (max 3 categories / max 5 services per category
-   enforced by triggers instead of backend logic).
-6. **Numbered migration files** (`database/migrations/001_...`) instead of the
+6. **Auto-cancel on suspension** (technician/customer) — suspension blocks
+   login today, but open bookings are not cancelled or notified.
+7. **Extra DB triggers** (max 3 categories / max 5 services per category
+   enforced by triggers instead of backend logic; max 5 is not enforced at all).
+8. **Customer slot unique index** `(customer_id, booking_date, slot)` and
+   adding `completed` to `uq_bookings_active_slot`.
+9. **Numbered migration files** (`database/migrations/001_...`) instead of the
    drop-and-recreate `schema.sql`.
-7. **Centralised constants** (`src/constants/`) and splitting the oversized
-   `admin.service.js`.
+10. **24-hour session lifetime** (currently `SESSION_TTL_HOURS=168`).
+11. **Centralised constants** (`src/constants/`) and splitting the oversized
+    `admin.service.js`.
+
+---
+
+## 21. 2026-12-01 — Registration email verification (EmailJS)
+
+The user asked for "OTP registration authentication" using **EmailJS instead of
+Nodemailer**, and supplied a service id, template id, public key and private key.
+Scope for this delivery: **verify the email address at registration**; the
+existing password login stays, and two-step OTP login / password reset were
+explicitly left for later.
+
+### Flow
+
+```
+POST /auth/register/{customer,technician}
+  ├─ withTransaction: INSERT users + INSERT otp_codes
+  ├─ send 6-digit code through EmailJS (after commit)
+  └─ 201 { user, verification: { challenge_id, expires_at, email_sent } }
+
+POST /auth/verify-email { challenge_id, code }
+  ├─ SHA-256(challenge_id) lookup, bcrypt(code) compare
+  ├─ single-use conditional UPDATE + attempts counter
+  ├─ UPDATE users SET email_verified_at = now()
+  └─ 200 + Set-Cookie (the user is logged in)
+
+POST /auth/resend-verification { email }
+  ├─ always the same generic 200 message
+  ├─ 60 s cooldown per account
+  └─ new code invalidates the previous one
+```
+
+`POST /auth/login` now returns `403` until `email_verified_at` is set, even when
+the password is correct.
+
+### Database
+
+| Change | Detail |
+|---|---|
+| `users.email_verified_at` | `TIMESTAMPTZ NULL`; the single source of truth |
+| `otp_codes` (new, table 15) | `user_id`, `purpose`, `challenge_hash CHAR(64) UNIQUE`, `code_hash`, `expires_at`, `attempts`, `max_attempts`, `used_at`, `created_at` |
+| indexes | `(user_id, purpose, created_at DESC)` and partial `(expires_at) WHERE used_at IS NULL` |
+| constraint | `purpose IN ('email_verification','login','password_reset')` — future flows can reuse the table |
+| seed | the three demo accounts are inserted with `email_verified_at = now()` |
+
+### Security decisions
+
+- Only hashes are stored: challenge id = SHA-256, code = bcrypt (cost 10).
+- The code is never returned by the API.
+- Single use: `UPDATE ... WHERE used_at IS NULL AND expires_at > now()`.
+- Attempt limit: one atomic `UPDATE` increments and burns the code at 5.
+- Resend: invalidates old rows, 60 s cooldown, identical response for every
+  email address (no account enumeration).
+- Verify/resend add a per-IP limit (`AUTH_OTP_LIMIT_MAX`, 30 / 15 min).
+- `PRINT_CODES_TO_CONSOLE=true` is a **development** fallback when EmailJS is
+  unreachable; production refuses to silently leak codes.
+
+### EmailJS integration
+
+`src/utils/emailjs.js` calls
+`https://api.emailjs.com/api/v1.0/email/send` with:
+
+```json
+{
+  "service_id": "...",
+  "template_id": "...",
+  "user_id": "<public key>",
+  "accessToken": "<private key>",
+  "template_params": {
+    "email": "...", "to_email": "...", "user_email": "...",
+    "passcode": "123456", "otp": "123456", "code": "123456",
+    "app_name": "HireATech", "purpose": "email verification",
+    "expiry_minutes": 10, "message": "..."
+  }
+}
+```
+
+The template only needs `{{email}}` (To Email) and `{{passcode}}` (body) — both
+were confirmed with the user. No npm package and no Nodemailer.
+
+**Live verification:** EmailJS initially answered `403` because server-side API
+access was disabled; the user enabled **hybrid API access**. A real registration
+to `sairash7248@gmail.com` then returned `email_sent: true`. (The test account
+was deleted afterwards.)
+
+### Tests
+
+`tests/run.js` pins `OTP_TEST_CODE=246810` for the API process and
+`tests/auth.test.js` was rewritten. New coverage:
+
+1. registration returns a challenge and no session
+2. the response never contains the code
+3. `email_verified_at` starts `NULL`
+4. code is bcrypt-hashed and the raw code is not stored
+5. challenge id is stored as SHA-256
+6. login is refused before verification
+7. a wrong code is rejected and counted
+8. the correct code verifies and logs in
+9. the code is single-use
+10. login works after verification
+11. expired codes are rejected
+12. five wrong attempts burn the code
+13. resend is generic, throttled, invalidates the old challenge
+
+### Files
+
+- `database/schema.sql` — `users.email_verified_at`, `otp_codes`, indexes.
+- `database/seed.sql` — demo accounts pre-verified.
+- `src/config/env.js`, `.env.example` — `EMAILJS_*`, `OTP_*`, `AUTH_OTP_LIMIT_MAX`.
+- `src/utils/otp.js` — code/challenge generation + hashing.
+- `src/utils/emailjs.js` — EmailJS REST sender + console fallback.
+- `src/modules/auth/otp.service.js` — issue/find/consume/attempts/resend.
+- `src/modules/auth/auth.{service,controller,validation,routes}.js` — flow.
+- `src/middleware/rateLimit.js` — `otpLimiter`.
+- `src/modules/admin/admin.service.js` — `email_verified_at` in the user list.
+- `tests/run.js`, `tests/auth.test.js` — pinned code + 33 checks.
+- Docs: `context/README.md` (full rewrite incl. EmailJS setup and future work),
+  `context/API.md`, `context/ERD.md`, `context/DBMS_NOTES.md`, this file.
+
+### Verification
+
+- `npm run db:setup` — schema + seed apply cleanly (15 tables).
+- `npm run test:api` → **132/132 PASS** (20 admin, 26 technician, 35 bookings,
+  33 auth, 18 catalog).
+- Live EmailJS send: `email_sent: true` (after enabling hybrid API access).
+- Database back in seed state (`users=3, bookings=0, otp_codes=0`).
 
 
 

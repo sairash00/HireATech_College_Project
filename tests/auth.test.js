@@ -1,12 +1,14 @@
 'use strict';
 
 /**
- * Auth / session security tests.
+ * Auth / session / email-verification tests.
  *
  *   npm run test:api
  *
- * Covers: httpOnly cookie sessions, hashed session tokens, logout revocation,
- * expired sessions, account lockout after repeated bad passwords, role guards.
+ * Covers: OTP email verification at registration (challenge, hashed code,
+ * single use, expiry, attempt limit, resend), httpOnly cookie sessions, hashed
+ * session tokens, logout revocation, expired sessions, account lockout, role
+ * guards.
  */
 
 const path = require('node:path');
@@ -17,6 +19,9 @@ const { hashSessionToken } = require(`${ROOT}/src/utils/session`);
 
 const BASE = process.env.API_BASE || 'http://localhost:4000/api';
 const COOKIE = env.session.cookieName;
+// tests/run.js pins this for the API process; direct runs must do the same.
+const OTP = process.env.OTP_TEST_CODE || '246810';
+const WRONG_OTP = OTP === '000000' ? '111111' : '000000';
 let pass = 0;
 let fail = 0;
 
@@ -48,37 +53,123 @@ async function api(path, { method = 'GET', cookie, body } = {}) {
   };
 }
 
+let phoneSeq = 0;
+
+function registerPayload(email) {
+  phoneSeq += 1;
+  return {
+    full_name: 'Auth Test User',
+    email,
+    phone: `97${String(Date.now() + phoneSeq).slice(-8)}`,
+    password: 'Customer@12345',
+    area_id: 1,
+    landmark: 'Test landmark, blue gate',
+  };
+}
+
+async function otpRows(email) {
+  const { rows } = await db.query(
+    `SELECT o.otp_id, o.challenge_hash, o.code_hash, o.attempts, o.used_at
+       FROM otp_codes o
+       JOIN users u ON u.user_id = o.user_id
+      WHERE u.email = $1 AND o.purpose = 'email_verification'
+      ORDER BY o.otp_id`,
+    [email],
+  );
+  return rows;
+}
+
 (async () => {
-  const email = `auth${Date.now()}@hireatech.local`;
+  const stamp = Date.now();
+  const email = `auth${stamp}@hireatech.local`;
   const password = 'Customer@12345';
 
-  // 1. Register a disposable customer
+  // 1. Registration returns a challenge, never a session
   const reg = await api('/auth/register/customer', {
     method: 'POST',
-    body: {
-      full_name: 'Auth Test User',
-      email,
-      phone: `97${String(Date.now()).slice(-8)}`,
-      password,
-      area_id: 1,
-    },
+    body: registerPayload(email),
   });
-  check('register customer', reg.status === 201 && !!reg.json.data.user.user_id);
-  const userId = reg.json.data.user.user_id;
-
-  // 2. Password is stored as a bcrypt hash, never plain text
-  const { rows: userRows } = await db.query(
-    'SELECT password_hash FROM users WHERE user_id = $1',
-    [userId],
+  const userId = reg.json.data?.user?.user_id;
+  const challengeId = reg.json.data?.verification?.challenge_id;
+  check('register customer', reg.status === 201 && !!userId, JSON.stringify(reg.json));
+  check(
+    'registration returns a verification challenge',
+    !!challengeId && reg.json.data.verification.required === true,
+    JSON.stringify(reg.json.data?.verification),
   );
   check(
+    'registration response never contains the code',
+    reg.json.data.verification.code === undefined &&
+      reg.json.data.verification.passcode === undefined,
+    JSON.stringify(reg.json.data?.verification),
+  );
+  check('registration does not open a session', reg.cookie === null);
+
+  // 2. The account exists but is unverified; the code is hashed at rest
+  const { rows: userRows } = await db.query(
+    'SELECT password_hash, email_verified_at FROM users WHERE user_id = $1',
+    [userId],
+  );
+  check('new account starts unverified', userRows[0].email_verified_at === null);
+  check(
     'password stored as bcrypt hash',
-    /^\$2[aby]\$/.test(userRows[0].password_hash) && !userRows[0].password_hash.includes(password),
+    /^\$2[aby]\$/.test(userRows[0].password_hash) &&
+      !userRows[0].password_hash.includes(password),
   );
 
-  // 3. Login sets an httpOnly, SameSite=Lax session cookie
+  const [otpRow] = await otpRows(email);
+  check('verification code is stored hashed', !!otpRow && otpRow.code_hash.startsWith('$2'));
+  check(
+    'the raw 6-digit code is not stored',
+    !!otpRow && !otpRow.code_hash.includes(OTP),
+    otpRow?.code_hash,
+  );
+  check(
+    'challenge id is stored as a SHA-256 hash',
+    !!otpRow && otpRow.challenge_hash.length === 64 && otpRow.challenge_hash !== challengeId,
+  );
+
+  // 3. Login is refused until the address is verified
+  const early = await api('/auth/login', { method: 'POST', body: { email, password } });
+  check('unverified account cannot log in', early.status === 403 && !early.cookie);
+
+  // 4. A wrong code is rejected and counted
+  const wrong = await api('/auth/verify-email', {
+    method: 'POST',
+    body: { challenge_id: challengeId, code: WRONG_OTP },
+  });
+  const [afterWrong] = await otpRows(email);
+  check('wrong verification code rejected', wrong.status === 400, JSON.stringify(wrong.json));
+  check(
+    'wrong attempt is counted and the code stays alive',
+    afterWrong.attempts === 1 && afterWrong.used_at === null,
+  );
+
+  // 5. The correct code verifies the address and logs the user in
+  const verify = await api('/auth/verify-email', {
+    method: 'POST',
+    body: { challenge_id: challengeId, code: OTP },
+  });
+  check(
+    'correct code verifies the email and opens a session',
+    verify.status === 200 && !!verify.cookie,
+    JSON.stringify(verify.json),
+  );
+  const { rows: verifiedRows } = await db.query(
+    'SELECT email_verified_at FROM users WHERE user_id = $1',
+    [userId],
+  );
+  check('email_verified_at is set', verifiedRows[0].email_verified_at !== null);
+
+  const reuse = await api('/auth/verify-email', {
+    method: 'POST',
+    body: { challenge_id: challengeId, code: OTP },
+  });
+  check('verification code works exactly once', reuse.status === 400);
+
+  // 6. Login now succeeds; the cookie is httpOnly and the token is hashed
   const login = await api('/auth/login', { method: 'POST', body: { email, password } });
-  check('login succeeds', login.status === 200 && !!login.cookie);
+  check('login succeeds after verification', login.status === 200 && !!login.cookie);
   const rawToken = (login.cookie || '').slice(COOKIE.length + 1);
   check('no raw token in response body', !JSON.stringify(login.json).includes(rawToken));
   check(
@@ -87,28 +178,28 @@ async function api(path, { method = 'GET', cookie, body } = {}) {
     login.setCookie,
   );
 
-  // 4. Only the SHA-256 hash of the token is stored
   const { rows: sessionRows } = await db.query(
     'SELECT token_hash FROM sessions WHERE user_id = $1',
     [userId],
   );
   check(
     'session token stored hashed',
-    sessionRows.length === 1 &&
-      sessionRows[0].token_hash === hashSessionToken(rawToken) &&
-      sessionRows[0].token_hash !== rawToken &&
-      sessionRows[0].token_hash.length === 64,
+    sessionRows.some((row) => row.token_hash === hashSessionToken(rawToken)) &&
+      !sessionRows.some((row) => row.token_hash === rawToken),
   );
 
-  // 5. Cookie authenticates requests
+  // 7. Cookie authenticates requests; missing cookie and wrong role are rejected
   const me = await api('/auth/me', { cookie: login.cookie });
-  check('session cookie authenticates /auth/me', me.status === 200 && me.json.data.user.email === email);
+  check(
+    'session cookie authenticates /auth/me',
+    me.status === 200 &&
+      me.json.data.user.email === email &&
+      me.json.data.user.email_verified_at !== null,
+  );
 
-  // 6. No cookie -> 401
   const anon = await api('/auth/me');
   check('request without cookie is rejected', anon.status === 401);
 
-  // 7. Role guard: customer cannot reach admin routes
   const adminRoute = await api('/admin/stats', { cookie: login.cookie });
   check('role guard blocks customer from admin route', adminRoute.status === 403);
 
@@ -129,10 +220,7 @@ async function api(path, { method = 'GET', cookie, body } = {}) {
   // 9. Logout deletes the session server-side
   const logout = await api('/auth/logout', { method: 'POST', cookie: login.cookie });
   const afterLogout = await api('/auth/me', { cookie: login.cookie });
-  check(
-    'logout revokes the session',
-    logout.status === 200 && afterLogout.status === 401,
-  );
+  check('logout revokes the session', logout.status === 200 && afterLogout.status === 401);
 
   // 10. Account lockout after 5 failed passwords
   for (let i = 0; i < 5; i += 1) {
@@ -149,8 +237,106 @@ async function api(path, { method = 'GET', cookie, body } = {}) {
   const locked = await api('/auth/login', { method: 'POST', body: { email, password } });
   check('correct password rejected while locked', locked.status === 429);
 
-  // Cleanup (sessions cascade)
-  await db.query('DELETE FROM users WHERE user_id = $1', [userId]);
+  // 11. An expired code is rejected
+  const expiredEmail = `expired${stamp}@hireatech.local`;
+  const expiredReg = await api('/auth/register/customer', {
+    method: 'POST',
+    body: registerPayload(expiredEmail),
+  });
+  await db.query(
+    `UPDATE otp_codes SET expires_at = now() - interval '1 minute'
+      WHERE user_id = $1 AND purpose = 'email_verification'`,
+    [expiredReg.json.data.user.user_id],
+  );
+  const expiredCode = await api('/auth/verify-email', {
+    method: 'POST',
+    body: {
+      challenge_id: expiredReg.json.data.verification.challenge_id,
+      code: OTP,
+    },
+  });
+  check('expired verification code rejected', expiredCode.status === 400);
+
+  // 12. Five wrong attempts burn the code, even if the next one is correct
+  const bruteEmail = `brute${stamp}@hireatech.local`;
+  const bruteReg = await api('/auth/register/customer', {
+    method: 'POST',
+    body: registerPayload(bruteEmail),
+  });
+  const bruteChallenge = bruteReg.json.data.verification.challenge_id;
+  for (let i = 0; i < 5; i += 1) {
+    await api('/auth/verify-email', {
+      method: 'POST',
+      body: { challenge_id: bruteChallenge, code: WRONG_OTP },
+    });
+  }
+  const deadCode = await api('/auth/verify-email', {
+    method: 'POST',
+    body: { challenge_id: bruteChallenge, code: OTP },
+  });
+  check('code dies after 5 wrong attempts', deadCode.status === 400, JSON.stringify(deadCode.json));
+
+  // 13. Resend is generic, throttled, and invalidates the previous challenge
+  const resendEmail = `resend${stamp}@hireatech.local`;
+  const resendReg = await api('/auth/register/customer', {
+    method: 'POST',
+    body: registerPayload(resendEmail),
+  });
+  const oldChallenge = resendReg.json.data.verification.challenge_id;
+  check('resend fixture registered', resendReg.status === 201);
+
+  // Age the first code past the 60 s cooldown so a resend is allowed.
+  await db.query(
+    `UPDATE otp_codes SET created_at = now() - interval '2 minutes'
+      WHERE user_id = $1 AND purpose = 'email_verification'`,
+    [resendReg.json.data.user.user_id],
+  );
+
+  const resend = await api('/auth/resend-verification', {
+    method: 'POST',
+    body: { email: resendEmail },
+  });
+  check(
+    'resend returns a generic response',
+    resend.status === 200 &&
+      /if the account exists/i.test(resend.json.message || '') &&
+      resend.json.data?.verification === undefined,
+    JSON.stringify(resend.json),
+  );
+
+  const afterResend = await otpRows(resendEmail);
+  check(
+    'resend invalidates the old code and issues a new one',
+    afterResend.length === 2 &&
+      afterResend.filter((row) => row.used_at === null).length === 1,
+    JSON.stringify(afterResend.map((row) => ({ used: !!row.used_at }))),
+  );
+
+  const throttled = await api('/auth/resend-verification', {
+    method: 'POST',
+    body: { email: resendEmail },
+  });
+  const afterThrottle = await otpRows(resendEmail);
+  check(
+    'resend is throttled by the cooldown',
+    throttled.status === 200 && afterThrottle.length === 2,
+  );
+
+  const staleChallenge = await api('/auth/verify-email', {
+    method: 'POST',
+    body: { challenge_id: oldChallenge, code: OTP },
+  });
+  check('the previous challenge stops working after a resend', staleChallenge.status === 400);
+
+  // Cleanup (sessions and otp_codes cascade)
+  await db.query('DELETE FROM users WHERE user_id = ANY($1::int[])', [
+    [
+      userId,
+      expiredReg.json.data.user.user_id,
+      bruteReg.json.data.user.user_id,
+      resendReg.json.data.user.user_id,
+    ],
+  ]);
 
   await db.close();
   console.log(`\nRESULT: ${pass} passed, ${fail} failed`);

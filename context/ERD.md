@@ -21,6 +21,7 @@ erDiagram
         varchar role "customer|technician|admin"
         int area_id FK
         varchar account_status
+        timestamptz email_verified_at "NULL until the emailed code is confirmed"
         int failed_login_attempts
         timestamptz locked_until
         timestamptz created_at
@@ -135,8 +136,22 @@ erDiagram
         timestamptz created_at
     }
 
+    OTP_CODES {
+        int otp_id PK
+        int user_id FK
+        varchar purpose "email_verification|login|password_reset"
+        char challenge_hash UK "SHA-256 of the public challenge id"
+        text code_hash "bcrypt hash of the 6-digit code"
+        timestamptz expires_at
+        smallint attempts
+        smallint max_attempts
+        timestamptz used_at
+        timestamptz created_at
+    }
+
     AREAS ||--o{ USERS : "users.area_id"
     USERS ||--o{ SESSIONS : "login sessions"
+    USERS ||--o{ OTP_CODES : "one-time codes"
     USERS ||--o| TECHNICIAN_PROFILES : "1:1 profile"
     USERS ||--o{ BOOKING_STATUS_HISTORY : "changed_by"
     USERS ||--o{ BOOKINGS : "customer_id"
@@ -165,6 +180,7 @@ erDiagram
 | area → users | 1:N |
 | user → technician_profile | 1:1 |
 | user → session | 1:N (deleted on logout/expiry) |
+| user → otp_code | 1:N (old codes are invalidated, never reused) |
 | category → service | 1:N |
 | service → alias | 1:N (`service_aliases`, search words) |
 | technician ↔ category | M:N (junction `technician_categories`, max 3 by backend rule) |
@@ -186,6 +202,12 @@ erDiagram
   can be recorded without a user.
 - `sessions` stores only the SHA-256 hash of the cookie token; the raw token never
   reaches the database. Sessions cascade-delete with the user and are purged hourly.
+- `otp_codes` stores two hashes: the public `challenge_id` as SHA-256 and the
+  6-digit code as bcrypt. A row is single-use (`used_at`), expires
+  (`expires_at`) and dies after `max_attempts` wrong tries. Asking for a new code
+  marks the previous ones used, so only the newest code can ever work.
+- `users.email_verified_at` stays `NULL` until the code is confirmed; login
+  refuses unverified accounts even when the password is correct.
 - `service_aliases` maps alternative customer wording to the official service name
   (`faucet fitting` → *Bathroom Fitting Installation*). It is searched with the same
   keyword / trigram / phonetic rules as `services.service_name` and is backed by a

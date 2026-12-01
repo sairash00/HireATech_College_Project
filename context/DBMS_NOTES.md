@@ -16,6 +16,7 @@
 | booking — review | 1:1 | `reviews.booking_id UNIQUE` |
 | booking — status history | 1:N | `booking_status_history.booking_id` |
 | user — session | 1:N | `sessions.user_id` (cascade delete) |
+| user — OTP code | 1:N | `otp_codes.user_id` (cascade delete) |
 
 ## Constraints to point at
 
@@ -24,13 +25,16 @@
   so financial history cannot vanish).
 - **UNIQUE**: email, phone, area name, category name, `(category_id, service_name)`,
   `(technician_id, service_id)`, `(technician_id, day_of_week, slot)`,
-  `(service_id, alias)`, `reviews.booking_id`, `sessions.token_hash`.
+  `(service_id, alias)`, `reviews.booking_id`, `sessions.token_hash`,
+  `otp_codes.challenge_hash`.
 - **CHECK**: role, account status, approval status, booking status, slot,
   day 1–7, rating 1–5, non-negative prices, non-negative failed login count,
   `bookings.cancelled_by` actor and the status/actor consistency rule.
 - **Partial unique index** for double-booking — the interesting one.
 - **Security by hashing**: `users.password_hash` is bcrypt; `sessions.token_hash`
-  is SHA-256 of the random cookie token (the raw token is never stored).
+  is SHA-256 of the random cookie token (the raw token is never stored);
+  `otp_codes.code_hash` is bcrypt of the 6-digit code and
+  `otp_codes.challenge_hash` is SHA-256 of the public challenge id.
 
 ## Normalization
 
@@ -51,6 +55,8 @@
 `src/config/db.js` exposes `withTransaction(fn)`. Used for:
 
 - technician registration (user + profile atomically),
+- customer/technician registration + first verification code (user + `otp_codes`
+  atomically),
 - booking creation (price lookup + insert + status history),
 - expiry sweep (status update + audit rows),
 - any multi-table admin operation.
@@ -132,6 +138,30 @@ never concatenated into SQL.
   so revocation is immediate. Expired rows are deleted lazily and by an hourly job.
 - Five failed passwords set `users.locked_until` (15 minutes); login and register
   endpoints also have per-IP rate limits.
+
+## Email verification (`otp_codes`)
+
+Registration proves email ownership before the account can log in:
+
+1. `INSERT INTO users` and `INSERT INTO otp_codes` run in **one transaction**, so
+   an account can never exist without a usable code.
+2. Two hashes are stored: `challenge_hash` = SHA-256 of the random
+   `challenge_id` returned to the client, and `code_hash` = bcrypt of the
+   6-digit code. Neither the code nor the challenge id can be read from a
+   database dump.
+3. Verification is a conditional update:
+   `UPDATE otp_codes SET used_at = now() WHERE otp_id = $1 AND used_at IS NULL
+   AND expires_at > now()`. If no row is updated, the code was already used or
+   expired — two simultaneous verifications cannot both succeed.
+4. A wrong code runs a single atomic
+   `UPDATE ... SET attempts = attempts + 1, used_at = CASE WHEN attempts + 1 >=
+   max_attempts THEN now() END`, so 5 wrong tries burn the code.
+5. Resending marks the previous unused rows `used_at = now()` before inserting
+   the new one; a partial index on `(expires_at) WHERE used_at IS NULL` keeps
+   the cleanup query cheap.
+
+`users.email_verified_at` is the single source of truth for "this address is
+proven": login checks it after the password, and `/auth/me` returns it.
 
 ## Who closed the booking (`cancelled_by`)
 
