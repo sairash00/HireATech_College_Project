@@ -23,6 +23,9 @@ export function HomePage() {
             <Link to="/browse" className="btn-primary">
               Browse technicians
             </Link>
+            <Link to="/services" className="btn-secondary">
+              See all services
+            </Link>
             {user ? (
               <Link to={ROLE_HOME[user.role]} className="btn-secondary">
                 Go to my dashboard

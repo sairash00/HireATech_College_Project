@@ -64,10 +64,21 @@ features/<module>/
 | Module | Status |
 |---|---|
 | Auth — login, register, email verification, password reset, account settings | ✅ done |
-| Catalog — browse, search, filters, technician profile | next |
-| Customer — booking, tracking, cancellation, reviews | planned |
+| Catalog — browse, fuzzy search, filters, technician profile, services, public reviews | ✅ done |
+| Customer — booking, tracking, cancellation, reviews | next |
 | Technician — profile, services, schedule, requests | planned |
 | Admin — approvals, users, catalog CRUD, bookings, stats | planned |
+
+### Module 2 — catalog
+
+| Route | Screen |
+|---|---|
+| `/browse` | Search (`q`) + filters (category, service, area, min/max price), result cards with the fuzzy-match explanation, pagination. Every filter lives in the URL, so a search can be shared or bookmarked. |
+| `/technicians/:technicianId` | Public profile: categories, services with prices and the estimate (service + visit charge), weekly availability grid, reviews with pagination. |
+| `/services` | The predefined service catalog: categories on the left, the services inside the selected category on the right, with a link into a filtered technician search. |
+
+The public review list lives in `src/features/reviews/` because it is its own
+backend module (`GET /api/reviews/technician/:id`).
 
 ## Auth model
 

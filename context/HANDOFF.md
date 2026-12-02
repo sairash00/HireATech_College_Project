@@ -1443,5 +1443,82 @@ auth module:
 - `PUT /technician/categories` and `PUT /technician/schedule` **replace** the
   whole selection / grid.
 
+---
+
+## 24. 2026-12-02 — Frontend module 2: catalog
+
+Second frontend module, built on top of the delivered catalog API.
+
+### Screens
+
+| Route | Screen |
+|---|---|
+| `/browse` | Search + filters + ranked results |
+| `/technicians/:technicianId` | Public technician profile |
+| `/services` | Predefined service catalog (categories → services) |
+
+### `/browse`
+
+- Free-text search (`q`) — the backend ranks exact → alias → keyword →
+  phonetic → typo, and every card shows **why** it matched
+  (`matched_via`, `matched_label`, `matched_service`).
+- Filters: category, service (inside the chosen category), area, min/max
+  service price. All filters are stored in the query string, so a result set
+  can be bookmarked or shared and the back button behaves.
+- Result cards show the area, bio, visit charge and rating; pagination uses
+  the backend's `{ items, page, limit, total }` shape.
+- Empty state explains what was searched and offers a "clear filters" action.
+
+### `/technicians/:technicianId`
+
+- Header: name, area, approval badge, category chips, average rating (stars)
+  and visit charge.
+- Services table: name, category, price, **estimate** (price + visit charge)
+  and a Book button. Guests get "Sign in to book"; a signed-in customer gets
+  the booking route (`/book/new?technician_service_id=…`, built in module 3);
+  technician/admin accounts see "Customer accounts only".
+- Weekly availability grid (7 days × morning/noon/evening/night).
+- Reviews with pagination, loaded from the public reviews endpoint.
+
+### `/services`
+
+- Category list with the service count; the first category opens automatically.
+- The services of the selected category with their descriptions and a link
+  into `/browse` pre-filtered by that category + service.
+
+### Files
+
+```
+frontend/src/features/catalog/
+├── types.ts                    # exact response shapes
+├── api.ts                      # the five /catalog endpoints
+├── components/TechnicianCard.tsx, ScheduleGrid.tsx
+└── pages/BrowsePage.tsx, TechnicianProfilePage.tsx, ServicesPage.tsx
+
+frontend/src/features/reviews/
+├── types.ts, api.ts            # public review list (+ average_rating, review_count)
+└── components/RatingStars.tsx, ReviewCard.tsx
+```
+
+### Verified
+
+- `npm run build` → clean TypeScript build.
+- Live checks against the running API through the Vite proxy: categories,
+  category services, `q=tap` (alias match on “tap fitting”),
+  `q=faucet fitting`, technician detail, public reviews.
+- Screenshots taken with headless Chromium: `/browse?q=tap`,
+  `/technicians/2`, `/services`, `/login`.
+
+### Backend: unchanged in this module
+
+No backend change was needed. Two contract details the UI had to absorb:
+
+- `service_count` in `GET /catalog/categories` and `review_count` in
+  `GET /catalog/technicians` arrive as **strings** (`COUNT` without a cast),
+  while the admin / technician / review endpoints return numbers — the UI
+  parses both.
+- `match_score` comes back as a **number** (it is computed with `real`
+  arithmetic), not a string like the other NUMERIC columns.
+
 
 

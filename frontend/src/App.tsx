@@ -7,6 +7,9 @@ import { RegisterPage } from './features/auth/pages/RegisterPage'
 import { ResetPasswordPage } from './features/auth/pages/ResetPasswordPage'
 import { VerifyEmailPage } from './features/auth/pages/VerifyEmailPage'
 import { GuestOnly, RequireAuth, RequireRole } from './features/auth/RouteGuards'
+import { BrowsePage } from './features/catalog/pages/BrowsePage'
+import { ServicesPage } from './features/catalog/pages/ServicesPage'
+import { TechnicianProfilePage } from './features/catalog/pages/TechnicianProfilePage'
 import { HomePage } from './pages/HomePage'
 import { ModulePlaceholder } from './pages/ModulePlaceholder'
 import { NotFoundPage } from './pages/NotFoundPage'
@@ -67,16 +70,23 @@ export default function App() {
           </Route>
         </Route>
 
-        {/* Catalog module (next) */}
-        <Route
-          path="/browse"
-          element={
-            <ModulePlaceholder
-              title="Find a technician"
-              description="Search by service, filter by category, area and price, then open a public technician profile. Built in the catalog module."
-            />
-          }
-        />
+        {/* Catalog module */}
+        <Route path="/browse" element={<BrowsePage />} />
+        <Route path="/services" element={<ServicesPage />} />
+        <Route path="/technicians/:technicianId" element={<TechnicianProfilePage />} />
+
+        {/* Customer module (next) */}
+        <Route element={<RequireRole roles={['customer']} />}>
+          <Route
+            path="/book/new"
+            element={
+              <ModulePlaceholder
+                title="Book a service"
+                description="Pick a date and a time slot, see the estimate and send the request. Built in the customer module."
+              />
+            }
+          />
+        </Route>
 
         <Route path="*" element={<NotFoundPage />} />
       </Route>

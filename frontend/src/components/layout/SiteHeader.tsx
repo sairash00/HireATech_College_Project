@@ -43,6 +43,16 @@ export function SiteHeader() {
           >
             Find a technician
           </NavLink>
+          <NavLink
+            to="/services"
+            className={({ isActive }) =>
+              `rounded-lg px-3 py-2 text-sm font-medium ${
+                isActive ? 'bg-brand-50 text-brand-800' : 'text-brand-700 hover:bg-brand-50'
+              }`
+            }
+          >
+            Services
+          </NavLink>
           {user
             ? roleLinks[user.role].map((link) => (
                 <NavLink
