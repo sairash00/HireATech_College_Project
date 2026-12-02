@@ -170,7 +170,10 @@ export function TechnicianProfilePage() {
                       )}
                     </td>
                     <td className="px-4 py-3 text-right">
-                      <BookButton technicianServiceId={service.technician_service_id} />
+                      <BookButton
+                        technicianServiceId={service.technician_service_id}
+                        technicianId={technician.technician_id}
+                      />
                     </td>
                   </tr>
                 ))}
@@ -220,7 +223,13 @@ export function TechnicianProfilePage() {
   )
 }
 
-function BookButton({ technicianServiceId }: { technicianServiceId: number }) {
+function BookButton({
+  technicianServiceId,
+  technicianId,
+}: {
+  technicianServiceId: number
+  technicianId: number
+}) {
   const { user } = useAuth()
 
   if (!user) {
@@ -245,7 +254,7 @@ function BookButton({ technicianServiceId }: { technicianServiceId: number }) {
 
   return (
     <Link
-      to={`/book/new?technician_service_id=${technicianServiceId}`}
+      to={`/book/new?technician_id=${technicianId}&technician_service_id=${technicianServiceId}`}
       className="btn-primary px-3 py-1.5 text-xs"
     >
       Book

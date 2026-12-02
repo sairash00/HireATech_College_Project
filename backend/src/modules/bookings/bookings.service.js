@@ -16,9 +16,16 @@ const CANCELLABLE_BY_CUSTOMER = ['pending', 'accepted'];
  * landmark are only revealed once the booking is accepted, in progress or
  * completed. The check lives in the SQL itself, so the frontend never receives
  * them early — there is no code path that can accidentally leak them.
+ *
+ * `booking_date` is a DATE column (a calendar day, not an instant). It is
+ * rendered with TO_CHAR so the API always answers with a plain `YYYY-MM-DD`
+ * string. Without that, the pg driver would turn it into a JavaScript Date at
+ * local midnight and the day would shift whenever the server timezone does.
  */
 const DETAIL_SELECT = `
-  SELECT b.booking_id, b.status, b.booking_date, b.slot,
+  SELECT b.booking_id, b.status,
+         TO_CHAR(b.booking_date, 'YYYY-MM-DD') AS booking_date,
+         b.slot,
          b.service_price_snapshot, b.visit_charge_snapshot, b.estimated_total,
          b.customer_note, b.created_at, b.expires_at,
          b.responded_at, b.started_at, b.completed_at,
@@ -164,7 +171,9 @@ async function listMyBookings(customerId, query) {
   const offsetParam = `$${params.push(offset)}`;
 
   const { rows } = await db.query(
-    `SELECT b.booking_id, b.status, b.booking_date, b.slot,
+    `SELECT b.booking_id, b.status,
+            TO_CHAR(b.booking_date, 'YYYY-MM-DD') AS booking_date,
+            b.slot,
             b.service_price_snapshot, b.visit_charge_snapshot, b.estimated_total,
             b.created_at, b.expires_at,
             b.cancelled_at, b.cancelled_by, b.cancellation_reason,

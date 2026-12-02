@@ -65,8 +65,8 @@ features/<module>/
 |---|---|
 | Auth — login, register, email verification, password reset, account settings | ✅ done |
 | Catalog — browse, fuzzy search, filters, technician profile, services, public reviews | ✅ done |
-| Customer — booking, tracking, cancellation, reviews | next |
-| Technician — profile, services, schedule, requests | planned |
+| Customer — booking, tracking, cancellation, reviews | ✅ done |
+| Technician — profile, services, schedule, requests | next |
 | Admin — approvals, users, catalog CRUD, bookings, stats | planned |
 
 ### Module 2 — catalog
@@ -79,6 +79,25 @@ features/<module>/
 
 The public review list lives in `src/features/reviews/` because it is its own
 backend module (`GET /api/reviews/technician/:id`).
+
+### Module 3 — customer bookings
+
+| Route | Screen |
+|---|---|
+| `/book/new` | Booking form: service, date, time slot, note and a live estimate. The available slots come from the technician's weekly schedule, so unavailable day/slot combinations cannot be picked. |
+| `/dashboard` | "My bookings" — status filters (in the URL), one card per booking, pagination. |
+| `/bookings/:bookingId` | Booking detail: the price snapshot, the status-history timeline, the technician contact (revealed once accepted), cancel, and the review form for completed jobs. |
+
+The book button on a technician profile links straight into the form:
+`/book/new?technician_id=2&technician_service_id=1`.
+
+### A note on dates
+
+The platform runs on Birtamod time (`Asia/Kathmandu`). The API returns
+`booking_date` as a plain `YYYY-MM-DD` string, and the frontend renders every
+timestamp in the platform timezone — so a browser outside Nepal still shows
+the correct local day. Calendar maths (`addDays`, `isoWeekdayOfDate`) runs in
+UTC on the date strings themselves, so it can never drift.
 
 ## Auth model
 

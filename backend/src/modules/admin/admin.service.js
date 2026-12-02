@@ -312,7 +312,9 @@ async function listBookings(query) {
   const offsetParam = `$${params.push(offset)}`;
 
   const { rows } = await db.query(
-    `SELECT b.booking_id, b.status, b.booking_date, b.slot,
+    `SELECT b.booking_id, b.status,
+            TO_CHAR(b.booking_date, 'YYYY-MM-DD') AS booking_date,
+            b.slot,
             b.estimated_total, b.created_at, b.expires_at,
             b.cancellation_reason, b.cancelled_by, b.cancelled_at,
             cu.user_id AS customer_id, cu.full_name AS customer_name,

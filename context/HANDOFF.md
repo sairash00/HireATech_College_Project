@@ -1520,5 +1520,114 @@ No backend change was needed. Two contract details the UI had to absorb:
 - `match_score` comes back as a **number** (it is computed with `real`
   arithmetic), not a string like the other NUMERIC columns.
 
+---
+
+## 25. 2026-12-02 — Frontend module 3: customer bookings
+
+Third frontend module. The customer can now book a service end to end.
+
+### Screens
+
+| Route | Screen |
+|---|---|
+| `/book/new` | Booking form (service, date, slot, note, live estimate) |
+| `/dashboard` | "My bookings" — status filters, one card per booking, pagination |
+| `/bookings/:bookingId` | Booking detail: price snapshot, status timeline, contact, cancel, review |
+
+### `/book/new`
+
+- The service dropdown and the estimate come from the technician's public
+  profile (`GET /catalog/technicians/:id`), so the price shown is the price
+  the backend will snapshot.
+- The **available slots are derived from the technician's weekly schedule**:
+  pick a date, and only the slots that are open on that ISO weekday can be
+  selected. The next working days are offered as one-click buttons.
+- The date picker is limited to today onwards (`min`), the slot is validated
+  client-side before the request, and the backend re-checks everything.
+- On success the app navigates to `/bookings/:id` (the booking id comes from
+  the response, so a refresh cannot lose it).
+
+### `/dashboard`
+
+- Status filter (all / pending / accepted / in progress / completed /
+  rejected / cancelled / expired) kept in the URL, pagination on the
+  backend's `{ items, page, limit, total }` shape.
+- Each card shows technician, date, slot, estimate and the state of the
+  contact details (the phone number only appears once the booking is
+  accepted — the backend enforces that, the UI just reflects it).
+
+### `/bookings/:bookingId`
+
+- Price snapshot (service + visit + total), the customer's note, the status
+  history as a timeline, and the technician contact.
+- **Cancel** (only while `pending` or `accepted`, with an optional reason).
+- **Review** (only for a `completed` booking, once — a star picker plus a
+  comment). A booking that already has a review says so instead.
+- The status timeline, the cancel form and the review form all live in the
+  same feature folder: `src/features/bookings/`.
+
+### Backend change made while building this module
+
+**`booking_date` now always comes back as a plain `YYYY-MM-DD` string.**
+
+The column is a PostgreSQL `DATE` — a calendar day, not an instant — but the
+pg driver turned it into a JavaScript `Date` at the server's *local* midnight
+(`"2026-12-02T18:15:00.000Z"` for the 3rd of December, because the server
+runs on `Asia/Kathmandu`). A browser that renders that instant in its own
+timezone would show the **previous** day, and the day would also change if
+the server timezone ever changed.
+
+Fix: every endpoint that returns a booking now selects
+`TO_CHAR(b.booking_date, 'YYYY-MM-DD') AS booking_date` —
+`GET /bookings`, `GET /bookings/:bookingId`, `GET /technician/bookings` and
+`GET /admin/bookings`.
+
+- No request shape changed; only the response format of one field.
+- `npm run test:api` → **ALL TESTS PASSED (144/144)** after the change.
+- `context/API.md` → new note at the top of the Bookings section.
+
+### Frontend: timezone handling
+
+- `lib/format.ts` gained `PLATFORM_TIME_ZONE` (`Asia/Kathmandu`);
+  `formatDate` / `formatDateTime` render in that zone, and a plain
+  `YYYY-MM-DD` value is never shifted.
+- `todayIso()` returns the platform's today, not the browser's.
+- `addDays()` and `isoWeekdayOfDate()` do calendar maths in UTC on the date
+  strings, so they cannot drift across a timezone boundary.
+- The booking form and the "next available days" list use them.
+
+### Verified
+
+- `npm run build` → clean TypeScript build.
+- Live lifecycle through the Vite proxy: customer books → technician accepts
+  (`PATCH /technician/bookings/:id/respond`) → starts → completes → customer
+  reviews → the rating shows up on the public profile and in
+  `GET /reviews/technician/:id`.
+- Error paths checked: double booking (`409`), unavailable slot (`400`),
+  past date (`400`), review twice (`409`), cancel twice (`400`).
+- Contact privacy confirmed live: `technician_phone` is `null` while pending
+  and appears after the acceptance.
+- The booking form was driven in a headless browser: pick a date → the
+  correct slots are enabled and `night` is disabled (the seed technician
+  works Mon–Sat morning/noon/evening) → pick a slot → the estimate updates →
+  submit → lands on `/bookings/:id`.
+
+### Files
+
+```
+frontend/src/features/bookings/
+├── types.ts                    # list item / detail / history / payload types
+├── api.ts                      # the five /bookings endpoints
+├── components/BookingCard.tsx, BookingStatusTimeline.tsx
+└── pages/NewBookingPage.tsx, MyBookingsPage.tsx, BookingDetailPage.tsx
+
+frontend/src/features/reviews/components/RatingInput.tsx   # the star picker
+```
+
+### User direction (from here on)
+
+Styling is **not** the priority any more: the remaining modules are built for
+functionality first, and the visual polish is done at the very end.
+
 
 

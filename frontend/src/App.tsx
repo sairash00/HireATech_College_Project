@@ -7,6 +7,9 @@ import { RegisterPage } from './features/auth/pages/RegisterPage'
 import { ResetPasswordPage } from './features/auth/pages/ResetPasswordPage'
 import { VerifyEmailPage } from './features/auth/pages/VerifyEmailPage'
 import { GuestOnly, RequireAuth, RequireRole } from './features/auth/RouteGuards'
+import { BookingDetailPage } from './features/bookings/pages/BookingDetailPage'
+import { MyBookingsPage } from './features/bookings/pages/MyBookingsPage'
+import { NewBookingPage } from './features/bookings/pages/NewBookingPage'
 import { BrowsePage } from './features/catalog/pages/BrowsePage'
 import { ServicesPage } from './features/catalog/pages/ServicesPage'
 import { TechnicianProfilePage } from './features/catalog/pages/TechnicianProfilePage'
@@ -34,15 +37,9 @@ export default function App() {
           <Route path="/account" element={<AccountPage />} />
 
           <Route element={<RequireRole roles={['customer']} />}>
-            <Route
-              path="/dashboard"
-              element={
-                <ModulePlaceholder
-                  title="Customer dashboard"
-                  description="Your bookings, statuses, cancellations and reviews will live here. Built in the customer module."
-                />
-              }
-            />
+            <Route path="/dashboard" element={<MyBookingsPage />} />
+            <Route path="/book/new" element={<NewBookingPage />} />
+            <Route path="/bookings/:bookingId" element={<BookingDetailPage />} />
           </Route>
 
           <Route element={<RequireRole roles={['technician']} />}>

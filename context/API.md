@@ -629,6 +629,14 @@ Any other source status returns `400`. Both transitions write history.
 
 ## Bookings (session + role `customer`)
 
+> **`booking_date` is always a plain `YYYY-MM-DD` string.** The column is a
+> PostgreSQL `DATE` — a calendar day, not an instant — so every endpoint that
+> returns a booking renders it with `TO_CHAR(booking_date, 'YYYY-MM-DD')`.
+> (Without that, the pg driver would turn it into a JavaScript `Date` at the
+> server's local midnight and the day would shift whenever the server timezone
+> changes. This applies to `GET /bookings`, `GET /bookings/:bookingId`,
+> `GET /technician/bookings` and `GET /admin/bookings` alike.)
+
 ### POST /bookings
 
 ```json

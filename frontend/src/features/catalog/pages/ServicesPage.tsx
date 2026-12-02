@@ -17,6 +17,8 @@ export function ServicesPage() {
   const [servicesLoading, setServicesLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
+  // The category list is fetched once on mount; the selected category lives
+  // in the URL, so the page can be shared and reloaded.
   useEffect(() => {
     let active = true
     setLoading(true)
@@ -27,9 +29,14 @@ export function ServicesPage() {
         setCategories(data.categories)
         // Open the first category straight away so the page is never empty.
         if (!selectedId && data.categories.length > 0) {
-          const params = new URLSearchParams(searchParams)
-          params.set('category', String(data.categories[0].category_id))
-          setSearchParams(params, { replace: true })
+          setSearchParams(
+            (previous) => {
+              const params = new URLSearchParams(previous)
+              params.set('category', String(data.categories[0].category_id))
+              return params
+            },
+            { replace: true },
+          )
         }
       })
       .catch((err) => {
@@ -43,6 +50,8 @@ export function ServicesPage() {
     return () => {
       active = false
     }
+    // Mount-only: the category list does not change while the page is open.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   useEffect(() => {
