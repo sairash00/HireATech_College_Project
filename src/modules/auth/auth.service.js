@@ -295,6 +295,129 @@ async function resendVerification({ email }) {
   return { sent: true, user, verification };
 }
 
+/**
+ * OWASP account-enumeration prevention (Forgot Password):
+ * the response must be identical whether or not the account exists.
+ *
+ * This message is deliberately the same for every failure mode of
+ * `resetPassword` (unknown email, wrong code, expired code, dead code).
+ */
+const GENERIC_RESET_ERROR = 'Invalid or expired reset code';
+
+/**
+ * Step 1 — "I forgot my password".
+ *
+ * Always answers 200 with the same generic message. The code is only sent
+ * when the account exists and is active; the caller cannot tell the
+ * difference from the response, and no row is created for unknown emails.
+ */
+async function requestPasswordReset({ email }) {
+  const user = await findUserByEmail(email);
+
+  if (!user) {
+    // Spend the same time as a real send so the response time does not
+    // reveal whether the account exists.
+    await verifyPassword('timing-equalizer', DUMMY_HASH);
+    return { sent: false };
+  }
+
+  if (user.account_status !== 'active') {
+    await verifyPassword('timing-equalizer', DUMMY_HASH);
+    return { sent: false };
+  }
+
+  // Resend cooldown: silently skip, but still answer 200 with the same body.
+  const last = await otpService.lastIssuedAt(user.user_id, 'password_reset');
+  const cooldownMs = env.otp.resetCooldownSeconds * 1000;
+  if (last && Date.now() - new Date(last).getTime() < cooldownMs) {
+    return { sent: false };
+  }
+
+  const verification = await db.withTransaction((client) =>
+    otpService.issue(client, {
+      userId: user.user_id,
+      purpose: 'password_reset',
+      ttlMinutes: env.otp.resetTtlMinutes,
+    }),
+  );
+
+  return { sent: true, user, verification };
+}
+
+/**
+ * Step 2 — submit the emailed code and the new password.
+ *
+ * Every failure returns the same 400 message, so an attacker cannot use this
+ * endpoint to learn which addresses are registered.
+ *
+ * On success (context/TECHNICAL.md section 4): the password hash is replaced,
+ * the account lock is cleared, and **all sessions of that user are deleted**,
+ * so every logged-in device is logged out.
+ */
+async function resetPassword({ email, code, newPassword }) {
+  const user = await findUserByEmail(email);
+
+  if (!user) {
+    await verifyPassword('timing-equalizer', DUMMY_HASH);
+    throw HttpError.badRequest(GENERIC_RESET_ERROR);
+  }
+
+  if (user.account_status !== 'active') {
+    await verifyPassword('timing-equalizer', DUMMY_HASH);
+    throw HttpError.badRequest(GENERIC_RESET_ERROR);
+  }
+
+  const record = await otpService.findActiveForUser(user.user_id, 'password_reset');
+  if (!record) throw HttpError.badRequest(GENERIC_RESET_ERROR);
+
+  if (new Date(record.expires_at).getTime() <= Date.now()) {
+    await otpService.markUsed(record.otp_id);
+    throw HttpError.badRequest(GENERIC_RESET_ERROR);
+  }
+
+  if (record.attempts >= record.max_attempts) {
+    await otpService.markUsed(record.otp_id);
+    throw HttpError.badRequest(GENERIC_RESET_ERROR);
+  }
+
+  const codeOk = await otpService.verifyCode(code, record.code_hash);
+  if (!codeOk) {
+    await otpService.recordFailedAttempt(record.otp_id);
+    throw HttpError.badRequest(GENERIC_RESET_ERROR);
+  }
+
+  // Atomic single-use guard.
+  const consumed = await otpService.consume(record.otp_id);
+  if (!consumed) throw HttpError.badRequest(GENERIC_RESET_ERROR);
+
+  const passwordHash = await hashPassword(newPassword);
+
+  await db.withTransaction(async (client) => {
+    await client.query(
+      `UPDATE users
+          SET password_hash = $2,
+              failed_login_attempts = 0,
+              locked_until = NULL,
+              updated_at = now()
+        WHERE user_id = $1`,
+      [user.user_id, passwordHash],
+    );
+
+    // A password reset logs the user out everywhere.
+    await client.query('DELETE FROM sessions WHERE user_id = $1', [user.user_id]);
+
+    // Any other outstanding reset codes are dead now.
+    await client.query(
+      `UPDATE otp_codes
+          SET used_at = now()
+        WHERE user_id = $1 AND purpose = 'password_reset' AND used_at IS NULL`,
+      [user.user_id],
+    );
+  });
+
+  return { user: { user_id: user.user_id, email: user.email } };
+}
+
 async function getMe(userId) {
   const { rows } = await db.query(
     `SELECT u.user_id, u.full_name, u.email, u.phone, u.landmark, u.role, u.area_id,
@@ -338,6 +461,8 @@ module.exports = {
   login,
   verifyEmail,
   resendVerification,
+  requestPasswordReset,
+  resetPassword,
   getMe,
   updateMe,
   destroySession,

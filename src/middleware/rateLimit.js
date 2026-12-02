@@ -38,4 +38,24 @@ const otpLimiter = buildLimiter({
   message: 'Too many code requests. Please try again later.',
 });
 
-module.exports = { loginLimiter, registerLimiter, otpLimiter };
+// Forgot password triggers an outbound email, so it gets a tight per-IP cap.
+const forgotPasswordLimiter = buildLimiter({
+  windowMs: 60 * 60 * 1000,
+  limit: Number(process.env.AUTH_FORGOT_PASSWORD_LIMIT_MAX || 10),
+  message: 'Too many password reset requests. Please try again later.',
+});
+
+// The reset endpoint is the brute-force surface for the 6-digit code.
+const resetPasswordLimiter = buildLimiter({
+  windowMs: 15 * 60 * 1000,
+  limit: Number(process.env.AUTH_RESET_PASSWORD_LIMIT_MAX || 20),
+  message: 'Too many password reset attempts. Please try again later.',
+});
+
+module.exports = {
+  loginLimiter,
+  registerLimiter,
+  otpLimiter,
+  forgotPasswordLimiter,
+  resetPasswordLimiter,
+};

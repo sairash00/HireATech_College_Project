@@ -11,12 +11,13 @@ const otpCodes = require('../../utils/otp');
  * Asking for a new code invalidates the previous ones, as required by
  * context/TECHNICAL.md section 5.
  */
-async function issue(executor, { userId, purpose }) {
+async function issue(executor, { userId, purpose, ttlMinutes }) {
   const code = otpCodes.generateCode();
   const challengeId = otpCodes.generateChallengeId();
   const challengeHash = otpCodes.hashChallengeId(challengeId);
   const codeHash = await otpCodes.hashCode(code);
-  const expiresAt = new Date(Date.now() + env.otp.emailTtlMinutes * 60_000);
+  const lifetime = ttlMinutes || env.otp.emailTtlMinutes;
+  const expiresAt = new Date(Date.now() + lifetime * 60_000);
   const maxAttempts = env.otp.maxAttempts;
 
   await executor.query(
@@ -34,6 +35,30 @@ async function issue(executor, { userId, purpose }) {
   );
 
   return { challengeId, code, expiresAt };
+}
+
+/**
+ * The newest still-usable code for a user + purpose.
+ *
+ * Used by the password-reset flow, which must NOT hand out a challenge id
+ * (that would reveal whether the account exists). The user proves ownership
+ * with the emailed code alone, looked up by account + purpose.
+ */
+async function findActiveForUser(userId, purpose) {
+  const { rows } = await db.query(
+    `SELECT o.otp_id, o.user_id, o.purpose, o.code_hash, o.expires_at,
+            o.attempts, o.max_attempts, o.used_at,
+            u.email, u.role, u.account_status
+       FROM otp_codes o
+       JOIN users u ON u.user_id = o.user_id
+      WHERE o.user_id = $1
+        AND o.purpose = $2
+        AND o.used_at IS NULL
+      ORDER BY o.created_at DESC
+      LIMIT 1`,
+    [userId, purpose],
+  );
+  return rows[0] || null;
 }
 
 async function findByChallenge(challengeId, purpose) {
@@ -102,6 +127,7 @@ async function lastIssuedAt(userId, purpose) {
 module.exports = {
   issue,
   findByChallenge,
+  findActiveForUser,
   recordFailedAttempt,
   consume,
   markUsed,

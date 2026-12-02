@@ -30,6 +30,11 @@ There is no token in the response body and no `Authorization` header.
 New accounts must first prove ownership of their email with a 6-digit code sent
 by EmailJS (`POST /auth/verify-email`). Only verified, active accounts can log in.
 
+Password recovery uses the same code mechanism
+(`POST /auth/forgot-password` → `POST /auth/reset-password`). Both steps answer
+identically for known and unknown addresses, so neither can be used to find out
+which emails are registered (OWASP account-enumeration prevention).
+
 | Code | Meaning |
 |---|---|
 | `200` | OK |
@@ -172,6 +177,65 @@ The response is identical for unknown, already-verified and unverified accounts,
 so the endpoint cannot be used to discover registered emails. A new code
 invalidates the previous one. Resends are throttled to one per 60 seconds per
 account (`OTP_RESEND_COOLDOWN_SECONDS`).
+
+### POST /auth/forgot-password
+
+```json
+{ "email": "sita@example.com" }
+```
+
+Always `200` with:
+
+```json
+{
+  "success": true,
+  "message": "If an account with that email exists, a password reset code has been sent."
+}
+```
+
+**The response is identical for every email address** — known, unknown,
+suspended or deactivated. This is the OWASP-recommended way to avoid account
+enumeration: the endpoint cannot be used to discover which addresses are
+registered.
+
+Internally, when the account exists and is active, a 6-digit code with
+`purpose = 'password_reset'` is emailed through EmailJS and stored as a bcrypt
+hash. The response does **not** include a `challenge_id` (a challenge id would
+reveal that the account exists); the reset step identifies the account by email
+plus the emailed code.
+
+- Resends are throttled to one per 60 s per account
+  (`OTP_RESET_COOLDOWN_SECONDS`); inside that window no new code is sent, but
+  the response is still the same `200`.
+- The code lives for 10 minutes (`OTP_RESET_TTL_MINUTES`) and dies after 5
+  wrong attempts (`OTP_MAX_ATTEMPTS`).
+- Rate limited per IP (`AUTH_FORGOT_PASSWORD_LIMIT_MAX`, 10/hour).
+
+### POST /auth/reset-password
+
+```json
+{ "email": "sita@example.com", "code": "482913", "new_password": "newSecret123" }
+```
+
+`200` → the password is replaced.
+
+| Status | When |
+|---|---|
+| `400` | **every** failure: unknown email, wrong code, expired code, dead code, reused code |
+| `422` | malformed body (`code` not 6 digits, `new_password` under 8 chars) |
+
+All `400` responses carry the same message — `Invalid or expired reset code` —
+so this endpoint cannot be used to probe for registered addresses either.
+
+On success (in one transaction):
+
+1. the new password is hashed with bcrypt and stored;
+2. `failed_login_attempts` and `locked_until` are cleared;
+3. **all sessions of that user are deleted**, so every logged-in device is
+   logged out immediately;
+4. any other outstanding reset codes are marked used.
+
+The user then logs in normally with the new password.
 
 ### POST /auth/login
 

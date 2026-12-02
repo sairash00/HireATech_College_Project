@@ -28,7 +28,9 @@ npm run test:api
 ```
 
 Registration now sends a 6-digit verification code through **EmailJS**; the
-EmailJS account must allow server-side API access. See
+EmailJS account must allow server-side API access. The same mechanism powers
+forgot/reset password, with uniform responses so neither endpoint can be used
+to discover which addresses are registered. See
 [`context/README.md`](./context/README.md#emailjs-setup-registration-codes) for
 the full setup and the list of features that are intentionally left for later.
 

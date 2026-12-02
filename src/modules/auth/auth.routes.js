@@ -5,7 +5,13 @@ const controller = require('./auth.controller');
 const validation = require('./auth.validation');
 const validate = require('../../middleware/validate');
 const authenticate = require('../../middleware/auth');
-const { loginLimiter, registerLimiter, otpLimiter } = require('../../middleware/rateLimit');
+const {
+  loginLimiter,
+  registerLimiter,
+  otpLimiter,
+  forgotPasswordLimiter,
+  resetPasswordLimiter,
+} = require('../../middleware/rateLimit');
 const asyncHandler = require('../../utils/asyncHandler');
 
 const router = express.Router();
@@ -48,6 +54,24 @@ router.post(
   validation.resendVerification,
   validate,
   asyncHandler(controller.resendVerification),
+);
+
+// Forgot password. Strict per-IP caps: one endpoint sends emails, the other
+// brute-forces codes.
+router.post(
+  '/forgot-password',
+  forgotPasswordLimiter,
+  validation.forgotPassword,
+  validate,
+  asyncHandler(controller.forgotPassword),
+);
+
+router.post(
+  '/reset-password',
+  resetPasswordLimiter,
+  validation.resetPassword,
+  validate,
+  asyncHandler(controller.resetPassword),
 );
 
 router.post('/logout', authenticate, asyncHandler(controller.logout));

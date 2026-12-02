@@ -65,6 +65,19 @@ const verifyEmail = [challengeId, otpCode];
 
 const resendVerification = [email];
 
+// Forgot / reset password. Both take an email; the reset also takes the
+// 6-digit code and the new password.
+const forgotPassword = [email];
+
+const resetPassword = [
+  email,
+  otpCode,
+  body('new_password')
+    .isString()
+    .isLength({ min: 8 })
+    .withMessage('Password must be at least 8 characters'),
+];
+
 const updateMe = [
   body('full_name').optional().trim().isLength({ min: 2, max: 120 }),
   phone,
@@ -78,5 +91,7 @@ module.exports = {
   login,
   verifyEmail,
   resendVerification,
+  forgotPassword,
+  resetPassword,
   updateMe,
 };

@@ -35,7 +35,20 @@ async function api(path, { method = 'GET', token, body } = {}) {
   };
 }
 
-async function insertBooking({ expiresAt, slot = 'morning', date = '2026-12-28', status = 'pending' }) {
+/** A future Monday-Saturday (the seeded technician works ISODOW 1-6). */
+function futureDate() {
+  const date = new Date();
+  date.setDate(date.getDate() + 2);
+  while (date.getDay() === 0) date.setDate(date.getDate() + 1);
+  return date.toISOString().slice(0, 10);
+}
+
+async function insertBooking({
+  expiresAt,
+  slot = 'morning',
+  date = futureDate(),
+  status = 'pending',
+}) {
   const { rows } = await db.query(
     `INSERT INTO bookings
        (customer_id, technician_id, technician_service_id, booking_date, slot,

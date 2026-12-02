@@ -40,6 +40,19 @@ async function login(email, password) {
   return res.cookie;
 }
 
+/**
+ * The next date the seeded technician is available: tomorrow onwards, on a
+ * Monday-Saturday (ISODOW 1-6). Kept relative to today so the suite does not
+ * expire when the calendar moves on.
+ */
+function nextBookableDate() {
+  const date = new Date();
+  date.setDate(date.getDate() + 1);
+  // JS getDay(): 0 = Sunday ... 6 = Saturday. The seed works Mon-Sat.
+  while (date.getDay() === 0) date.setDate(date.getDate() + 1);
+  return date.toISOString().slice(0, 10);
+}
+
 (async () => {
   const customer = await login('customer@hireatech.local', 'Customer@123');
   const tech = await login('tech@hireatech.local', 'Tech@123');
@@ -56,8 +69,10 @@ async function login(email, password) {
   const wrongRole = await api('/bookings', { token: tech });
   check('technician blocked from customer bookings', wrongRole.status === 403);
 
-  // 2026-12-01 is a Tuesday (ISODOW 2); seed schedule covers morning/noon/evening.
-  const date = '2026-12-01';
+  // A future weekday the seeded technician works (seed schedule covers
+  // ISODOW 1-6, morning/noon/evening). Computed from today so the suite
+  // never goes stale.
+  const date = nextBookableDate();
 
   // Create booking
   const created = await api('/bookings', {

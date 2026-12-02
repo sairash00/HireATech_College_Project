@@ -208,6 +208,9 @@ erDiagram
   marks the previous ones used, so only the newest code can ever work.
 - `users.email_verified_at` stays `NULL` until the code is confirmed; login
   refuses unverified accounts even when the password is correct.
+- `otp_codes.purpose` distinguishes the flows: `email_verification` (signup),
+  `password_reset` (recovery) and `login` (reserved for a future two-step
+  login). Each purpose has its own lifetime and cooldown.
 - `service_aliases` maps alternative customer wording to the official service name
   (`faucet fitting` → *Bathroom Fitting Installation*). It is searched with the same
   keyword / trigram / phonetic rules as `services.service_name` and is backed by a

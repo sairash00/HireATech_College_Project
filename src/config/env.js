@@ -46,8 +46,12 @@ const env = {
   // password reset later — context/TECHNICAL.md section 5).
   otp: {
     emailTtlMinutes: Number(process.env.OTP_EMAIL_TTL_MINUTES || 10),
+    // Password-reset codes live a little longer (context/TECHNICAL.md §5:
+    // login codes ~5 minutes, reset codes ~10).
+    resetTtlMinutes: Number(process.env.OTP_RESET_TTL_MINUTES || 10),
     maxAttempts: Number(process.env.OTP_MAX_ATTEMPTS || 5),
     resendCooldownSeconds: Number(process.env.OTP_RESEND_COOLDOWN_SECONDS || 60),
+    resetCooldownSeconds: Number(process.env.OTP_RESET_COOLDOWN_SECONDS || 60),
     // Tests pin the code so the flow can be completed without reading email.
     testCode: process.env.OTP_TEST_CODE || null,
     printToConsole: process.env.PRINT_CODES_TO_CONSOLE === 'true',

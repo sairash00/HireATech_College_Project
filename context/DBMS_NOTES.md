@@ -163,6 +163,29 @@ Registration proves email ownership before the account can log in:
 `users.email_verified_at` is the single source of truth for "this address is
 proven": login checks it after the password, and `/auth/me` returns it.
 
+## Password reset without account enumeration
+
+The same `otp_codes` table serves password recovery with
+`purpose = 'password_reset'`. The difference from email verification is that
+**no challenge id is handed out**, because a challenge id would itself reveal
+that an account exists. The reset step therefore identifies the account by
+email and looks up its newest unused reset code
+(`findActiveForUser`, one row per account because `issue()` invalidates the
+previous codes of the same purpose).
+
+Defences against enumeration, all enforced in the service layer:
+
+- `POST /auth/forgot-password` returns one fixed message for every address;
+- no `otp_codes` row is written for an unknown address;
+- a dummy bcrypt comparison runs when the address is unknown, so the response
+  time does not differ;
+- `POST /auth/reset-password` answers every failure — unknown email, wrong
+  code, expired code, dead code — with the same `400` string;
+- a successful reset runs in one transaction: new bcrypt hash, cleared
+  `failed_login_attempts` / `locked_until`, `DELETE FROM sessions WHERE
+  user_id = $1` (every device is logged out) and all other reset codes are
+  marked used.
+
 ## Who closed the booking (`cancelled_by`)
 
 A booking can end because of an action or because of a timeout, so the actor is

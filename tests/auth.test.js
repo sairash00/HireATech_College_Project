@@ -55,13 +55,13 @@ async function api(path, { method = 'GET', cookie, body } = {}) {
 
 let phoneSeq = 0;
 
-function registerPayload(email) {
+function registerPayload(email, password = 'Customer@12345') {
   phoneSeq += 1;
   return {
     full_name: 'Auth Test User',
     email,
     phone: `97${String(Date.now() + phoneSeq).slice(-8)}`,
-    password: 'Customer@12345',
+    password,
     area_id: 1,
     landmark: 'Test landmark, blue gate',
   };
@@ -328,6 +328,146 @@ async function otpRows(email) {
   });
   check('the previous challenge stops working after a resend', staleChallenge.status === 400);
 
+  // ---------------------------------------------------------------------
+  // 14. Password reset (OWASP: no account enumeration)
+  // ---------------------------------------------------------------------
+
+  // A dedicated, verified account so the lockout test above cannot interfere.
+  const resetEmail = `reset${stamp}@hireatech.local`;
+  const resetPassword = 'Reset@12345';
+  const newPassword = 'BrandNew@123';
+  const resetReg = await api('/auth/register/customer', {
+    method: 'POST',
+    body: registerPayload(resetEmail, resetPassword),
+  });
+  const resetUserId = resetReg.json.data.user.user_id;
+  await api('/auth/verify-email', {
+    method: 'POST',
+    body: {
+      challenge_id: resetReg.json.data.verification.challenge_id,
+      code: OTP,
+    },
+  });
+  check('password reset fixture registered and verified', resetReg.status === 201 && !!resetUserId);
+
+  // An unknown address must be answered exactly like a known one.
+  const unknownEmail = `nosuchuser${stamp}@hireatech.local`;
+  const { rows: otpCountBefore } = await db.query(
+    `SELECT COUNT(*)::int AS n FROM otp_codes WHERE purpose = 'password_reset'`,
+  );
+  const forgotUnknown = await api('/auth/forgot-password', {
+    method: 'POST',
+    body: { email: unknownEmail },
+  });
+  const forgotKnown = await api('/auth/forgot-password', {
+    method: 'POST',
+    body: { email: resetEmail },
+  });
+  const { rows: otpCountAfter } = await db.query(
+    `SELECT COUNT(*)::int AS n FROM otp_codes WHERE purpose = 'password_reset'`,
+  );
+
+  check(
+    'forgot-password answers 200 for an unknown address',
+    forgotUnknown.status === 200,
+    JSON.stringify(forgotUnknown.json),
+  );
+  check(
+    'forgot-password gives the identical response for unknown and known addresses',
+    forgotKnown.status === 200 &&
+      forgotKnown.json.message === forgotUnknown.json.message &&
+      JSON.stringify(forgotKnown.json) === JSON.stringify(forgotUnknown.json),
+    JSON.stringify({ unknown: forgotUnknown.json, known: forgotKnown.json }),
+  );
+  check(
+    'no reset code is created for an unknown address',
+    otpCountAfter[0].n === otpCountBefore[0].n + 1,
+    JSON.stringify({ before: otpCountBefore[0].n, after: otpCountAfter[0].n }),
+  );
+
+  const { rows: resetOtpRows } = await db.query(
+    `SELECT o.code_hash, o.used_at, o.expires_at
+       FROM otp_codes o
+      WHERE o.user_id = $1 AND o.purpose = 'password_reset'`,
+    [resetUserId],
+  );
+  check(
+    'the reset code is stored hashed',
+    resetOtpRows.length === 1 &&
+      resetOtpRows[0].code_hash.startsWith('$2') &&
+      !resetOtpRows[0].code_hash.includes(OTP),
+  );
+
+  // Every failure mode must return the same 400 message.
+  const wrongCodeReset = await api('/auth/reset-password', {
+    method: 'POST',
+    body: { email: resetEmail, code: WRONG_OTP, new_password: newPassword },
+  });
+  const unknownEmailReset = await api('/auth/reset-password', {
+    method: 'POST',
+    body: { email: unknownEmail, code: OTP, new_password: newPassword },
+  });
+  check(
+    'a wrong reset code is rejected',
+    wrongCodeReset.status === 400,
+    JSON.stringify(wrongCodeReset.json),
+  );
+  check(
+    'wrong code and unknown address return the identical error',
+    unknownEmailReset.status === 400 &&
+      unknownEmailReset.json.error.message === wrongCodeReset.json.error.message,
+    JSON.stringify({ unknown: unknownEmailReset.json, wrong: wrongCodeReset.json }),
+  );
+
+  // A session exists before the reset and must die with it.
+  const resetLogin = await api('/auth/login', {
+    method: 'POST',
+    body: { email: resetEmail, password: resetPassword },
+  });
+  check('reset fixture can log in', resetLogin.status === 200 && !!resetLogin.cookie);
+
+  const resetOk = await api('/auth/reset-password', {
+    method: 'POST',
+    body: { email: resetEmail, code: OTP, new_password: newPassword },
+  });
+  check(
+    'the correct code resets the password',
+    resetOk.status === 200,
+    JSON.stringify(resetOk.json),
+  );
+
+  // The reset must kill the pre-existing session before any new login.
+  const afterResetSession = await api('/auth/me', { cookie: resetLogin.cookie });
+  const { rows: sessionsLeft } = await db.query(
+    'SELECT COUNT(*)::int AS n FROM sessions WHERE user_id = $1',
+    [resetUserId],
+  );
+  check(
+    'a password reset logs the user out everywhere',
+    afterResetSession.status === 401 && sessionsLeft[0].n === 0,
+    JSON.stringify({ status: afterResetSession.status, sessions: sessionsLeft[0].n }),
+  );
+
+  const oldPasswordLogin = await api('/auth/login', {
+    method: 'POST',
+    body: { email: resetEmail, password: resetPassword },
+  });
+  const newPasswordLogin = await api('/auth/login', {
+    method: 'POST',
+    body: { email: resetEmail, password: newPassword },
+  });
+  check(
+    'the old password no longer works and the new one does',
+    oldPasswordLogin.status === 401 && newPasswordLogin.status === 200,
+    JSON.stringify({ old: oldPasswordLogin.status, new: newPasswordLogin.status }),
+  );
+
+  const reuseCode = await api('/auth/reset-password', {
+    method: 'POST',
+    body: { email: resetEmail, code: OTP, new_password: 'Another@12345' },
+  });
+  check('the reset code cannot be reused', reuseCode.status === 400);
+
   // Cleanup (sessions and otp_codes cascade)
   await db.query('DELETE FROM users WHERE user_id = ANY($1::int[])', [
     [
@@ -335,6 +475,7 @@ async function otpRows(email) {
       expiredReg.json.data.user.user_id,
       bruteReg.json.data.user.user_id,
       resendReg.json.data.user.user_id,
+      resetUserId,
     ],
   ]);
 

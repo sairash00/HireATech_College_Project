@@ -105,6 +105,46 @@ async function resendVerification(req, res) {
   });
 }
 
+/**
+ * "I forgot my password" — step 1.
+ *
+ * OWASP: the response is identical for every email address, so this endpoint
+ * cannot be used to discover which addresses are registered.
+ */
+async function forgotPassword(req, res) {
+  const result = await authService.requestPasswordReset({ email: req.body.email });
+
+  if (result.sent && result.verification) {
+    await sendOtpEmail({
+      to: result.user.email,
+      code: result.verification.code,
+      purpose: 'password_reset',
+    });
+  }
+
+  res.json({
+    success: true,
+    message: 'If an account with that email exists, a password reset code has been sent.',
+  });
+}
+
+/**
+ * "I forgot my password" — step 2: submit the emailed code and the new
+ * password. Every failure returns the same 400 message.
+ */
+async function resetPassword(req, res) {
+  await authService.resetPassword({
+    email: req.body.email,
+    code: req.body.code,
+    newPassword: req.body.new_password,
+  });
+
+  res.json({
+    success: true,
+    message: 'Your password has been reset. Please log in with your new password.',
+  });
+}
+
 async function login(req, res) {
   const { user, session } = await authService.login({
     email: req.body.email,
@@ -154,6 +194,8 @@ module.exports = {
   registerTechnician,
   verifyEmail,
   resendVerification,
+  forgotPassword,
+  resetPassword,
   login,
   logout,
   me,

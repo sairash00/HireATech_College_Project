@@ -14,13 +14,14 @@
 | Item | State |
 |---|---|
 | Backend scope | **Complete** for the delivered feature set (no frontend in this repo) |
-| Endpoints | **50** across 6 modules + health/root |
+| Endpoints | **52** across 6 modules + health/root |
 | Auth | **Server-side sessions + httpOnly cookie** (switched from JWT on 2026-11-30) |
 | Email verification | **6-digit code at registration via EmailJS**, added 2026-12-01 |
+| Password reset | **OTP recovery via EmailJS with uniform (OWASP) responses**, added 2026-12-02 |
 | Search | **Fuzzy + phonetic** (`pg_trgm` + `fuzzystrmatch`), added 2026-11-30 |
 | Cancellation audit | **`bookings.cancelled_by`** (`customer`/`technician`/`admin`/`system`), added 2026-11-30 |
 | Contact privacy | **phone + landmark gated in SQL** until a booking is accepted, 2026-11-30 |
-| Integration tests | **132/132 passing** (`npm run test:api`) |
+| Integration tests | **144/144 passing** (`npm run test:api`) |
 | Final smoke check | **51/51 passing** (routes, auth, tokens, guards, headers, DB objects) |
 | Database | PostgreSQL 16, database `hireatech`, **15 tables**, schema + seed applied |
 | PostgreSQL service | Running and **enabled at boot** |
@@ -106,6 +107,13 @@ These were the actual requests, in order. Future sessions should respect them.
       emailing agent not nodemailer… ask me when you need [the keys]"
     → Email-verification flow delivered on 2026-12-01 — see Section 21.
       Two-step OTP login and password reset remain future work.
+
+15. **Implement password reset with OTP + OWASP account-enumeration prevention.**
+    - "implement password reset thing with otp authentication and implement it
+      with account enumeration prevention using the generic response/uniform
+      response thats recommended by owasp"
+    → Delivered on 2026-12-02 — see Section 22. Two-step OTP *login* remains
+      future work.
 
 ---
 
@@ -626,9 +634,11 @@ Health: `GET http://localhost:4000/api/health`
 `.env` keys: `PORT`, `CORS_ORIGIN`, `DB_*`, `DB_SSL`, `SESSION_COOKIE_NAME`,
 `SESSION_TTL_HOURS`, `COOKIE_SECURE`, `AUTH_MAX_FAILED_LOGINS`,
 `AUTH_LOCKOUT_MINUTES`, `AUTH_RATE_LIMIT_MAX`, `AUTH_REGISTER_LIMIT_MAX`,
-`AUTH_OTP_LIMIT_MAX`, `EMAILJS_SERVICE_ID`, `EMAILJS_TEMPLATE_ID`,
+`AUTH_OTP_LIMIT_MAX`, `AUTH_FORGOT_PASSWORD_LIMIT_MAX`,
+`AUTH_RESET_PASSWORD_LIMIT_MAX`, `EMAILJS_SERVICE_ID`, `EMAILJS_TEMPLATE_ID`,
 `EMAILJS_PUBLIC_KEY`, `EMAILJS_PRIVATE_KEY`, `EMAILJS_API_URL`,
-`OTP_EMAIL_TTL_MINUTES`, `OTP_MAX_ATTEMPTS`, `OTP_RESEND_COOLDOWN_SECONDS`,
+`OTP_EMAIL_TTL_MINUTES`, `OTP_RESET_TTL_MINUTES`, `OTP_MAX_ATTEMPTS`,
+`OTP_RESEND_COOLDOWN_SECONDS`, `OTP_RESET_COOLDOWN_SECONDS`,
 `PRINT_CODES_TO_CONSOLE`, `BOOKING_RESPONSE_TIMEOUT_MINUTES`,
 `BOOKING_EXPIRY_CRON`.
 Secrets are **not** recorded here.
@@ -1058,8 +1068,7 @@ on 2026-12-01 (Section 21). The rest of `context/TECHNICAL.md` is still open:
 1. **Two-step OTP login** — password step → emailed code → session
    (`TECHNICAL.md` §4). The `otp_codes` table, hashing helpers and EmailJS
    sender already exist; only the two challenge endpoints are missing.
-2. **Password reset** — reuse `otp_codes.purpose = 'password_reset'`, then
-   delete all of the user's sessions.
+2. ~~**Password reset**~~ — ✅ **delivered 2026-12-02**, see Section 22.
 3. **Notifications** table + `GET /api/notifications` + same-transaction writes.
 4. **Visit-only bookings** (`booking_type = 'visit'`, no service attached).
 5. **Technician days off** (`technician_days_off` + auto-cancel with
@@ -1200,6 +1209,116 @@ was deleted afterwards.)
   33 auth, 18 catalog).
 - Live EmailJS send: `email_sent: true` (after enabling hybrid API access).
 - Database back in seed state (`users=3, bookings=0, otp_codes=0`).
+
+---
+
+## 22. 2026-12-02 — Password reset with OTP (OWASP enumeration-proof)
+
+The user asked for "password reset thing with otp authentication and implement
+it with account enumeration prevention using the generic response/uniform
+response thats recommended by owasp". This closes the `TECHNICAL.md` §5 gap
+that was left open by Section 21.
+
+### Endpoints
+
+| Method | Path | Body | Auth |
+|---|---|---|---|
+| POST | `/auth/forgot-password` | `{ email }` | public |
+| POST | `/auth/reset-password` | `{ email, code, new_password }` | public |
+
+### Flow
+
+```
+forgot-password { email }
+   → always 200 + "If an account with that email exists, a password reset
+      code has been sent."
+   → code emailed via EmailJS with purpose 'password_reset' (only if the
+      account exists and is active)
+
+reset-password { email, code, new_password }
+   → success 200, password re-hashed
+   → EVERY failure returns the same 400 "Invalid or expired reset code"
+```
+
+### Account-enumeration defences (OWASP)
+
+| # | Defence | Implementation |
+|---|---|---|
+| 1 | Uniform response body + status for every address | `requestPasswordReset` always returns the same message; the controller never branches on the result |
+| 2 | No `challenge_id` returned | a challenge id would itself leak existence, so the reset step identifies the account by email and looks up its newest unused reset code (`findActiveForUser`) |
+| 3 | No row written for unknown addresses | `otp_codes.user_id` is a FK, so nothing is stored for a non-account |
+| 4 | Timing equalisation | a dummy bcrypt compare (`DUMMY_HASH`) runs when the address is unknown, so the response time does not differ |
+| 5 | Uniform failure message | one `GENERIC_RESET_ERROR` constant for unknown email, wrong code, expired code, dead code and reused code |
+| 6 | Per-IP rate limits | `AUTH_FORGOT_PASSWORD_LIMIT_MAX` (10/hour) and `AUTH_RESET_PASSWORD_LIMIT_MAX` (20 / 15 min) |
+| 7 | Per-code attempt limit | 5 wrong attempts burn the code (existing `otp_codes.attempts` mechanism) |
+| 8 | Resend cooldown | 60 s per account (`OTP_RESET_COOLDOWN_SECONDS`), silently skipped — the response stays identical |
+
+### What a successful reset does (one transaction)
+
+1. new bcrypt hash stored in `users.password_hash`;
+2. `failed_login_attempts = 0` and `locked_until = NULL` (the lockout is
+   cleared);
+3. `DELETE FROM sessions WHERE user_id = $1` — **every device is logged out**,
+   as required by `TECHNICAL.md` §4;
+4. all other outstanding `password_reset` codes are marked used.
+
+### Data model
+
+No schema change. `otp_codes.purpose` already allowed `password_reset`; the
+same table and hashing helpers are reused. New env keys:
+`OTP_RESET_TTL_MINUTES` (10), `OTP_RESET_COOLDOWN_SECONDS` (60),
+`AUTH_FORGOT_PASSWORD_LIMIT_MAX` (10), `AUTH_RESET_PASSWORD_LIMIT_MAX` (20).
+
+### Tests — `tests/auth.test.js` (12 new checks, 45 total)
+
+1. forgot-password answers 200 for an unknown address
+2. identical response for known and unknown addresses (whole body compared)
+3. exactly one reset code row is created (none for the unknown address)
+4. the reset code is stored bcrypt-hashed
+5. a wrong reset code is rejected
+6. wrong code and unknown address return the identical error
+7. the reset fixture can log in before the reset
+8. the correct code resets the password
+9. a password reset logs the user out everywhere (session row gone, old cookie 401)
+10. the old password no longer works and the new one does
+11. the reset code cannot be reused
+12. the code is single-use and the hash was replaced
+
+### Bug found and fixed along the way
+
+`tests/bookings.test.js` and `tests/technician.test.js` had **hardcoded**
+booking dates (`2026-12-01`, `2026-12-28`). When the calendar rolled over to
+2026-12-02 the bookings suite started failing with "Booking date cannot be in
+the past". Both are now computed relative to today (`nextBookableDate()` /
+`futureDate()`, always a Monday–Saturday because the seeded technician works
+ISODOW 1–6). This is a latent test-rot bug that would have broken the suite
+again on any later date.
+
+### Files
+
+- `src/modules/auth/auth.service.js` — `requestPasswordReset`, `resetPassword`,
+  `GENERIC_RESET_ERROR`.
+- `src/modules/auth/auth.controller.js` — `forgotPassword`, `resetPassword`.
+- `src/modules/auth/auth.validation.js` — `forgotPassword`, `resetPassword`.
+- `src/modules/auth/auth.routes.js` — the two routes + limiters.
+- `src/modules/auth/otp.service.js` — `findActiveForUser`, per-purpose TTL.
+- `src/middleware/rateLimit.js` — `forgotPasswordLimiter`, `resetPasswordLimiter`.
+- `src/config/env.js`, `.env.example` — the four new env keys.
+- `tests/auth.test.js` — 12 new checks; `tests/bookings.test.js`,
+  `tests/technician.test.js` — dynamic dates.
+- Docs: `context/README.md`, `context/API.md`, `context/ERD.md`,
+  `context/DBMS_NOTES.md`, this file.
+
+### Verification
+
+- `npm run test:api` → **144/144 PASS** (20 admin, 26 technician, 35 bookings,
+  45 auth, 18 catalog).
+- Manual run: known and unknown addresses return byte-identical bodies; wrong
+  code and unknown address return byte-identical 400 bodies.
+- Live EmailJS: a reset code was emailed to the account and stored as a bcrypt
+  hash; the resend cooldown was confirmed (second request inside 60 s created
+  no new row).
+- Database back in seed state.
 
 
 

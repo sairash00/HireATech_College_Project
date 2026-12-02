@@ -5,11 +5,11 @@ Express 5 + PostgreSQL backend for the HireATech home-services marketplace
 [`HireATech_College_Project_Scope.md`](../HireATech_College_Project_Scope.md).
 
 > **Status: backend complete for the delivered feature set.**
-> 50 endpoints across 6 modules, 15 tables, **132/132 integration checks passing**.
-> Implemented: session-cookie auth, registration email verification through
-> **EmailJS**, role guards, rate limiting, account lockout, ranked fuzzy +
-> phonetic search, cancellation audit (`cancelled_by`), SQL-level contact
-> privacy, booking guardrails and expiry.
+> 52 endpoints across 6 modules, 15 tables, **144/144 integration checks passing**.
+> Implemented: session-cookie auth, registration email verification and
+> password reset through **EmailJS**, role guards, rate limiting, account
+> lockout, ranked fuzzy + phonetic search, cancellation audit (`cancelled_by`),
+> SQL-level contact privacy, booking guardrails and expiry.
 >
 > College prototype only: no payments, no chat, no maps, no native app.
 > The React frontend lives outside this repository.
@@ -25,8 +25,9 @@ Express 5 + PostgreSQL backend for the HireATech home-services marketplace
 
 | Area | Delivered |
 |---|---|
-| Auth | customer/technician signup, **6-digit email verification (EmailJS)**, login, server-side session cookie, `me`, edit own account, logout revocation, lockout + rate limiting |
+| Auth | customer/technician signup, **6-digit email verification (EmailJS)**, login, **forgot/reset password via OTP**, server-side session cookie, `me`, edit own account, logout revocation, lockout + rate limiting |
 | Email verification | opaque `challenge_id`, bcrypt-hashed code, 10-minute expiry, 5 attempts, single use, resend with 60 s cooldown and old-code invalidation, generic resend response (no account enumeration) |
+| Password reset | OTP code by email, **uniform responses (OWASP — no account enumeration)**, resets the hash, clears the lockout, **deletes every session** so all devices are logged out |
 | Roles | `customer`, `technician`, `admin` guards on every protected route |
 | Admin | user status management, technician approve/reject/suspend, category CRUD, service CRUD, booking oversight, audited cancellation, dashboard stats |
 | Catalog | areas, categories, services, ranked fuzzy search (exact → alias → keyword → phonetic → typo), category/service/area/price filters, pagination, public technician profile |
@@ -37,7 +38,7 @@ Express 5 + PostgreSQL backend for the HireATech home-services marketplace
 | Notifications | *not implemented* — see [future improvements](#what-is-not-implemented--future-improvements) |
 | Database | 15 tables, constraints, indexes, updated-at triggers, a ratings view, audit history, seed data, `pg_trgm` + `fuzzystrmatch` |
 | Booking safety | DB-enforced double-booking prevention, price snapshots, configurable expiry + cron sweep + lazy expiry, status history |
-| Email | **EmailJS REST API** (`service_id` / `template_id` / public key / private key); no Nodemailer, no SMTP |
+| Email | **EmailJS REST API** (`service_id` / `template_id` / public key / private key); no Nodemailer, no SMTP — used for registration verification **and password reset** |
 
 ---
 
@@ -48,8 +49,8 @@ the delivered flows, but they are the honest "what's left" list.
 
 | # | Improvement | Reference | Current state |
 |---|---|---|---|
-| 1 | **Two-step OTP login** (password step → emailed code → session) | §4, §5 | Login is still email + password. The `otp_codes` table and EmailJS sender now exist, so only the two endpoints are missing. |
-| 2 | **Password reset** (emailed code, replace password, log out everywhere) | §5 | `purpose = 'password_reset'` is allowed by the table but no endpoint exists. |
+| 1 | **Two-step OTP login** (password step → emailed code → session) | §4, §5 | Login is still email + password. The `otp_codes` table, hashing helpers and EmailJS sender now exist, so only the two challenge endpoints are missing. |
+| 2 | ~~**Password reset**~~ | §5 | ✅ **Delivered 2026-12-02** — `POST /auth/forgot-password` + `POST /auth/reset-password`, uniform (non-enumerable) responses. See Section 22 of the handoff. |
 | 3 | **Notifications table + `GET /api/notifications` + polling bell** | §3, §6, §9 | No `notifications` table; booking changes do not produce in-app notifications yet. |
 | 4 | **Visit-only bookings** (`booking_type = 'visit'`, no service attached) | §6 | Every booking currently needs a `technician_service_id`. |
 | 5 | **Technician days off** (`technician_days_off`) + auto-cancel on that date | §3, §6 | No table; booking creation cannot check days off. |
@@ -62,7 +63,7 @@ the delivered flows, but they are the honest "what's left" list.
 | 12 | **Centralised constants / split `admin.service.js`** | — | Currency strings and limits are repeated; `admin.service.js` is the largest module. |
 | 13 | **Frontend (React)** | §1 | Not part of this repository. |
 | 14 | Payments, commission, in-app chat, GPS/maps, multi-city, bidding, native app | Scope doc | Explicitly out of scope for the college prototype. |
-| 15 | **Password change endpoint** + invalidate all sessions | §4 | No `PATCH /auth/password`; only profile fields are editable today. |
+| 15 | **Password change endpoint** for a logged-in user (as opposed to reset) | §4 | A reset invalidates all sessions; there is no `PATCH /auth/password` to change the password while signed in. |
 | 16 | **Folder/layout alignment** (`routes/`, `controllers/`, `queries/`, `db/*.sql`) | §2 | Uses feature modules (`src/modules/<name>`) and `database/*.sql`; functionally equivalent. |
 
 `otp_codes.purpose` already accepts `login` and `password_reset`, so items 1
@@ -227,14 +228,18 @@ tests.
 | `AUTH_RATE_LIMIT_MAX` | `50` | login requests per IP per 15 minutes |
 | `AUTH_REGISTER_LIMIT_MAX` | `50` | registration requests per IP per hour |
 | `AUTH_OTP_LIMIT_MAX` | `30` | verify/resend requests per IP per 15 minutes |
+| `AUTH_FORGOT_PASSWORD_LIMIT_MAX` | `10` | forgot-password requests per IP per hour |
+| `AUTH_RESET_PASSWORD_LIMIT_MAX` | `20` | reset-password attempts per IP per 15 minutes |
 | `EMAILJS_SERVICE_ID` | — | EmailJS service |
 | `EMAILJS_TEMPLATE_ID` | — | EmailJS template |
 | `EMAILJS_PUBLIC_KEY` | — | EmailJS public key (`user_id` in the API) |
 | `EMAILJS_PRIVATE_KEY` | — | EmailJS private key (`accessToken`) |
 | `EMAILJS_API_URL` | `https://api.emailjs.com/api/v1.0/email/send` | override for a mock/proxy |
 | `OTP_EMAIL_TTL_MINUTES` | `10` | verification-code lifetime |
+| `OTP_RESET_TTL_MINUTES` | `10` | password-reset-code lifetime |
 | `OTP_MAX_ATTEMPTS` | `5` | wrong codes before the code dies |
-| `OTP_RESEND_COOLDOWN_SECONDS` | `60` | minimum gap between resends |
+| `OTP_RESEND_COOLDOWN_SECONDS` | `60` | minimum gap between verification resends |
+| `OTP_RESET_COOLDOWN_SECONDS` | `60` | minimum gap between reset requests |
 | `PRINT_CODES_TO_CONSOLE` | `false` | dev fallback: print codes when EmailJS is unavailable |
 | `BOOKING_RESPONSE_TIMEOUT_MINUTES` | `120` | technician response window |
 | `BOOKING_EXPIRY_CRON` | `*/30 * * * * *` | sweep interval |
@@ -328,7 +333,7 @@ HireATech_College_Project/
     ├── admin.test.js           # 20 checks
     ├── technician.test.js      # 26 checks
     ├── bookings.test.js        # 35 checks
-    ├── auth.test.js            # 33 checks (includes email verification)
+    ├── auth.test.js            # 45 checks (email verification + password reset)
     └── catalog.test.js         # 18 checks
 ```
 
@@ -349,17 +354,17 @@ Full contract with request bodies and responses: [`API.md`](./API.md).
 | Mount | Module | Auth | Endpoints |
 |---|---|---|---|
 | `/api` | health + root | public | 2 |
-| `/api/auth` | auth | public + session cookie | 8 |
+| `/api/auth` | auth | public + session cookie | 10 |
 | `/api/catalog` | catalog | public | 5 |
 | `/api/admin` | admin | session + admin | 15 |
 | `/api/technician` | technician | session + technician | 14 |
 | `/api/bookings` | bookings | session + customer | 5 |
 | `/api/reviews` | reviews | public | 1 |
-| **Total** | | | **50** |
+| **Total** | | | **52** |
 
 ### Complete endpoint inventory
 
-**Auth — `/api/auth` (8)**
+**Auth — `/api/auth` (10)**
 
 | Method | Path | Auth | Purpose |
 |---|---|---|---|
@@ -367,6 +372,8 @@ Full contract with request bodies and responses: [`API.md`](./API.md).
 | POST | `/register/technician` | public | create a technician + pending profile, send code |
 | POST | `/verify-email` | public (code) | confirm the code, set the session cookie |
 | POST | `/resend-verification` | public | send a new code, generic response |
+| POST | `/forgot-password` | public | request a reset code, always the same 200 |
+| POST | `/reset-password` | public | submit the code + new password, uniform errors |
 | POST | `/login` | public | password login for verified accounts |
 | POST | `/logout` | session | delete the session row, clear cookie |
 | GET | `/me` | session | own profile (including `email_verified_at`) |
@@ -484,6 +491,14 @@ POST /auth/verify-email { challenge_id, code }
    200 + Set-Cookie: hat_session=...   (logged in, email_verified_at set)
 ```
 
+Password recovery reuses the same code mechanism:
+
+```
+POST /auth/forgot-password { email }        → always the same 200 + message
+POST /auth/reset-password { email, code, new_password }
+                                             → same 400 for every failure
+```
+
 Details:
 
 - The response **never** contains the code; only `challenge_id` (stored as
@@ -495,6 +510,36 @@ Details:
 - `POST /auth/login` returns `403` until `email_verified_at` is set, even with
   the right password.
 - Seeded demo accounts are pre-verified.
+
+### Password reset (OWASP, no account enumeration)
+
+```
+POST /auth/forgot-password { email }
+        │  always the SAME 200 + SAME message, whatever the address is
+        │  (unknown / suspended / existing all look identical)
+        ▼
+   "If an account with that email exists, a password reset code has been sent."
+        │
+        │  code emailed only when the account exists (never revealed)
+        ▼
+POST /auth/reset-password { email, code, new_password }
+        │  EVERY failure returns the SAME 400:
+        │  "Invalid or expired reset code"
+        ▼
+   success → password re-hashed, lockout cleared, ALL sessions deleted
+```
+
+Why it is enumeration-proof:
+
+| Defence | Where |
+|---|---|
+| Identical body + status for known and unknown addresses | `requestPasswordReset` always returns the same message |
+| No `challenge_id` in the response | a challenge id would itself leak existence |
+| No `otp_codes` row for unknown addresses | the table only holds codes for real users |
+| Constant-ish response time | a dummy bcrypt compare runs when the account is unknown |
+| Identical error for wrong code / unknown email / expired code | one `GENERIC_RESET_ERROR` string |
+| Rate limits on both steps | `AUTH_FORGOT_PASSWORD_LIMIT_MAX`, `AUTH_RESET_PASSWORD_LIMIT_MAX` |
+| Per-code attempt limit + 60 s resend cooldown | `otp_codes.attempts`, `OTP_RESET_COOLDOWN_SECONDS` |
 
 ---
 
@@ -668,9 +713,9 @@ exercised end to end without sending mail.
 | `admin.test.js` | approval flow, catalog CRUD, user status, audited cancellation | 20 |
 | `technician.test.js` | profile, max-3 categories, offerings, schedule, job progression, technician cancellation, expiry | 26 |
 | `bookings.test.js` | create, 409 double-booking, snapshots, cancel rules, reviews, lazy expiry, contact privacy | 35 |
-| `auth.test.js` | **email verification (challenge, hashed code, single use, expiry, attempt limit, resend)**, registration, bcrypt hash, session cookie, logout revocation, lockout | 33 |
+| `auth.test.js` | **email verification (challenge, hashed code, single use, expiry, attempt limit, resend)**, **password reset (uniform responses, password replaced, sessions killed, code single-use)**, registration, bcrypt hash, session cookie, logout revocation, lockout | 45 |
 | `catalog.test.js` | ranked fuzzy search: exact, alias, keyword, phonetic, typo, injection | 18 |
-| **Total** | | **132** |
+| **Total** | | **144** |
 
 ---
 
