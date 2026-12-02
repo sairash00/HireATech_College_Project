@@ -1,0 +1,81 @@
+# HireATech — Frontend
+
+React 19 + TypeScript + Vite + Tailwind CSS 4 web app for the HireATech
+home-services marketplace.
+
+## Run it
+
+```bash
+npm install
+npm run dev        # http://localhost:5173
+```
+
+The Vite dev server proxies `/api` to `http://localhost:4000`, so the browser
+only sees one origin and the `httpOnly` session cookie (`hat_session`) works
+without any CORS setup. **The backend must be running** (see
+[`../backend/`](../backend/)):
+
+```bash
+cd ../backend && npm run dev
+```
+
+## Scripts
+
+| Command | What it does |
+|---|---|
+| `npm run dev` | start the dev server on :5173 |
+| `npm run build` | type-check (`tsc -b`) and build to `dist/` |
+| `npm run typecheck` | type-check only |
+| `npm run lint` | run oxlint |
+| `npm run preview` | serve the production build locally |
+
+## Folder layout
+
+```
+src/
+├── main.tsx                 # React root: BrowserRouter + AuthProvider
+├── App.tsx                  # all routes
+├── index.css                # Tailwind theme + shared component classes
+├── lib/
+│   ├── api.ts               # axios client, error normalisation, envelope types
+│   └── format.ts            # money / date / slot / weekday helpers
+├── types/common.ts          # shared types (roles, areas, pagination)
+├── hooks/useAreas.ts        # cached area list
+├── components/
+│   ├── layout/              # header, footer, page shell
+│   └── ui/                  # Alert, FormField, Spinner, EmptyState, Pagination, StatusBadge
+├── features/                # one folder per backend module
+│   └── auth/                # types, api, AuthContext, route guards, pages
+└── pages/                   # route-level pages (home, 404, module placeholders)
+```
+
+Each feature folder follows the same shape:
+
+```
+features/<module>/
+├── types.ts     # the exact response shapes the backend returns
+├── api.ts       # one function per endpoint
+├── AuthContext.tsx (or a similar provider) — shared state for the module
+└── pages/       # the screens
+```
+
+## Modules
+
+| Module | Status |
+|---|---|
+| Auth — login, register, email verification, password reset, account settings | ✅ done |
+| Catalog — browse, search, filters, technician profile | next |
+| Customer — booking, tracking, cancellation, reviews | planned |
+| Technician — profile, services, schedule, requests | planned |
+| Admin — approvals, users, catalog CRUD, bookings, stats | planned |
+
+## Auth model
+
+The backend uses server-side sessions in an `httpOnly` cookie, so:
+
+- there is **no token in JavaScript** — never try to read `document.cookie`;
+- the signed-in user is restored on start-up with `GET /api/auth/me`;
+- every request is sent with `credentials: 'include'` (axios is configured with
+  `withCredentials: true`);
+- `401` means the session is gone → send the visitor to `/login`;
+  `403` means the role or the verification state is wrong.

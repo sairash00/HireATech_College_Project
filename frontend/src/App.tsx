@@ -1,0 +1,85 @@
+import { Route, Routes } from 'react-router-dom'
+import { Layout } from './components/layout/Layout'
+import { AccountPage } from './features/auth/pages/AccountPage'
+import { ForgotPasswordPage } from './features/auth/pages/ForgotPasswordPage'
+import { LoginPage } from './features/auth/pages/LoginPage'
+import { RegisterPage } from './features/auth/pages/RegisterPage'
+import { ResetPasswordPage } from './features/auth/pages/ResetPasswordPage'
+import { VerifyEmailPage } from './features/auth/pages/VerifyEmailPage'
+import { GuestOnly, RequireAuth, RequireRole } from './features/auth/RouteGuards'
+import { HomePage } from './pages/HomePage'
+import { ModulePlaceholder } from './pages/ModulePlaceholder'
+import { NotFoundPage } from './pages/NotFoundPage'
+
+export default function App() {
+  return (
+    <Routes>
+      <Route element={<Layout />}>
+        <Route path="/" element={<HomePage />} />
+
+        {/* Public auth pages */}
+        <Route element={<GuestOnly />}>
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/register" element={<RegisterPage />} />
+          <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+          <Route path="/reset-password" element={<ResetPasswordPage />} />
+        </Route>
+        <Route path="/verify-email" element={<VerifyEmailPage />} />
+
+        {/* Signed-in pages */}
+        <Route element={<RequireAuth />}>
+          <Route path="/account" element={<AccountPage />} />
+
+          <Route element={<RequireRole roles={['customer']} />}>
+            <Route
+              path="/dashboard"
+              element={
+                <ModulePlaceholder
+                  title="Customer dashboard"
+                  description="Your bookings, statuses, cancellations and reviews will live here. Built in the customer module."
+                />
+              }
+            />
+          </Route>
+
+          <Route element={<RequireRole roles={['technician']} />}>
+            <Route
+              path="/technician"
+              element={
+                <ModulePlaceholder
+                  title="Technician dashboard"
+                  description="Incoming requests, your services, prices, weekly schedule and job statistics will live here. Built in the technician module."
+                />
+              }
+            />
+          </Route>
+
+          <Route element={<RequireRole roles={['admin']} />}>
+            <Route
+              path="/admin"
+              element={
+                <ModulePlaceholder
+                  title="Admin dashboard"
+                  description="Approvals, users, catalog management, booking oversight and statistics will live here. Built in the admin module."
+                />
+              }
+            />
+          </Route>
+        </Route>
+
+        {/* Catalog module (next) */}
+        <Route
+          path="/browse"
+          element={
+            <ModulePlaceholder
+              title="Find a technician"
+              description="Search by service, filter by category, area and price, then open a public technician profile. Built in the catalog module."
+            />
+          }
+        />
+
+        <Route path="*" element={<NotFoundPage />} />
+      </Route>
+    </Routes>
+  )
+}

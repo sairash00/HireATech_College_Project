@@ -4,6 +4,14 @@ This file explains **how** HireATech is built. For what the app does and its bus
 
 The full database design (ER diagram, tables, columns) is written in the database design phase. This file only holds the rules the design must follow.
 
+> **As-built note (2026-12-02).** The repository was reorganised into
+> `backend/` (this Express + PostgreSQL API) and `frontend/` (the React app),
+> with `context/` kept at the repository root. Two other planned deviations are
+> already in force: the email sender is **EmailJS**, not Nodemailer, and the
+> API uses **feature modules** (`backend/src/modules/<name>`) instead of the
+> `routes/` + `controllers/` + `queries/` split shown in section 2. The
+> database, security and business rules below are unchanged.
+
 ---
 
 ## 1. Stack

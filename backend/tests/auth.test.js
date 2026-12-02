@@ -276,13 +276,17 @@ async function otpRows(email) {
   });
   check('code dies after 5 wrong attempts', deadCode.status === 400, JSON.stringify(deadCode.json));
 
-  // 13. Resend is generic, throttled, and invalidates the previous challenge
+  // 13. Resend is generic, throttled, and rotates the code inside the same
+  //     challenge (so a client that already holds the challenge can verify).
   const resendEmail = `resend${stamp}@hireatech.local`;
   const resendReg = await api('/auth/register/customer', {
     method: 'POST',
     body: registerPayload(resendEmail),
   });
   const oldChallenge = resendReg.json.data.verification.challenge_id;
+  const beforeResend = await otpRows(resendEmail);
+  const oldChallengeHash = beforeResend[0]?.challenge_hash;
+  const oldCodeHash = beforeResend[0]?.code_hash;
   check('resend fixture registered', resendReg.status === 201);
 
   // Age the first code past the 60 s cooldown so a resend is allowed.
@@ -306,9 +310,11 @@ async function otpRows(email) {
 
   const afterResend = await otpRows(resendEmail);
   check(
-    'resend invalidates the old code and issues a new one',
-    afterResend.length === 2 &&
-      afterResend.filter((row) => row.used_at === null).length === 1,
+    'resend rotates the code and keeps one live challenge',
+    afterResend.length === 1 &&
+      afterResend.filter((row) => row.used_at === null).length === 1 &&
+      afterResend[0].code_hash !== oldCodeHash &&
+      afterResend[0].challenge_hash === oldChallengeHash,
     JSON.stringify(afterResend.map((row) => ({ used: !!row.used_at }))),
   );
 
@@ -319,14 +325,19 @@ async function otpRows(email) {
   const afterThrottle = await otpRows(resendEmail);
   check(
     'resend is throttled by the cooldown',
-    throttled.status === 200 && afterThrottle.length === 2,
+    throttled.status === 200 && afterThrottle.length === 1,
   );
 
+  // The challenge the client already holds must still verify the new code.
   const staleChallenge = await api('/auth/verify-email', {
     method: 'POST',
     body: { challenge_id: oldChallenge, code: OTP },
   });
-  check('the previous challenge stops working after a resend', staleChallenge.status === 400);
+  check(
+    'the challenge the client holds still works after a resend',
+    staleChallenge.status === 200 && !!staleChallenge.json.data?.user,
+    JSON.stringify(staleChallenge.json),
+  );
 
   // ---------------------------------------------------------------------
   // 14. Password reset (OWASP: no account enumeration)

@@ -175,8 +175,11 @@ Always `200` with:
 
 The response is identical for unknown, already-verified and unverified accounts,
 so the endpoint cannot be used to discover registered emails. A new code
-invalidates the previous one. Resends are throttled to one per 60 seconds per
-account (`OTP_RESEND_COOLDOWN_SECONDS`).
+invalidates the previous one (its bcrypt hash is replaced and the attempt
+counter is reset). The **`challenge_id` stays the same**, so a client that
+already holds it can verify the code that was just emailed — the resend
+endpoint deliberately does not hand out a challenge id. Resends are throttled
+to one per 60 seconds per account (`OTP_RESEND_COOLDOWN_SECONDS`).
 
 ### POST /auth/forgot-password
 

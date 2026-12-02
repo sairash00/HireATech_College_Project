@@ -1,7 +1,8 @@
 # ER Diagram
 
 Text-based ERD (renders on GitHub, VS Code, and most Markdown viewers).
-Source of truth for columns/constraints remains [`database/schema.sql`](../database/schema.sql).
+Source of truth for columns/constraints remains
+[`backend/database/schema.sql`](../backend/database/schema.sql).
 
 ```mermaid
 erDiagram

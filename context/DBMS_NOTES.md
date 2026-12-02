@@ -52,7 +52,7 @@
 
 ## Transactions
 
-`src/config/db.js` exposes `withTransaction(fn)`. Used for:
+`backend/src/config/db.js` exposes `withTransaction(fn)`. Used for:
 
 - technician registration (user + profile atomically),
 - customer/technician registration + first verification code (user + `otp_codes`
@@ -99,7 +99,7 @@ release the slot while still forbidding two live bookings.
 
 ## Search engine (pg_trgm + fuzzystrmatch)
 
-Two PostgreSQL extensions are enabled in `database/schema.sql`:
+Two PostgreSQL extensions are enabled in `backend/database/schema.sql`:
 
 ```sql
 CREATE EXTENSION IF NOT EXISTS pg_trgm;       -- similarity(), word_similarity()

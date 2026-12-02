@@ -12,7 +12,8 @@ Express 5 + PostgreSQL backend for the HireATech home-services marketplace
 > SQL-level contact privacy, booking guardrails and expiry.
 >
 > College prototype only: no payments, no chat, no maps, no native app.
-> The React frontend lives outside this repository.
+> The React frontend lives in [`../frontend/`](../frontend/) in this repository
+> (added 2026-12-02).
 
 **Jump to:** [What is implemented](#what-is-implemented) ·
 [What is not implemented](#what-is-not-implemented--future-improvements) ·
@@ -61,7 +62,7 @@ the delivered flows, but they are the honest "what's left" list.
 | 10 | **Numbered migration files** (`001_…` … `00N_…`) | §2 | A single drop-and-recreate `database/schema.sql` + `seed.sql`. |
 | 11 | **24-hour session lifetime** | §4 | Default is 168 h (`SESSION_TTL_HOURS`); it is a config change, not code. |
 | 12 | **Centralised constants / split `admin.service.js`** | — | Currency strings and limits are repeated; `admin.service.js` is the largest module. |
-| 13 | **Frontend (React)** | §1 | Not part of this repository. |
+| 13 | **Frontend (React)** | §1 | ✅ **Started 2026-12-02** — the React + TypeScript + Vite + Tailwind app lives in [`../frontend/`](../frontend/). Built module by module, starting with auth. |
 | 14 | Payments, commission, in-app chat, GPS/maps, multi-city, bidding, native app | Scope doc | Explicitly out of scope for the college prototype. |
 | 15 | **Password change endpoint** for a logged-in user (as opposed to reset) | §4 | A reset invalidates all sessions; there is no `PATCH /auth/password` to change the password while signed in. |
 | 16 | **Folder/layout alignment** (`routes/`, `controllers/`, `queries/`, `db/*.sql`) | §2 | Uses feature modules (`src/modules/<name>`) and `database/*.sql`; functionally equivalent. |
@@ -93,6 +94,9 @@ and 2 can reuse the same table, hashing helpers and EmailJS sender.
 account (free tier is enough) for registration codes.
 
 ```bash
+# 0. Move into the backend package (the API lives in backend/)
+cd backend
+
 # 1. Install dependencies
 npm install
 
@@ -108,6 +112,14 @@ npm run dev            # http://localhost:4000
 ```
 
 Health check: `GET http://localhost:4000/api/health`
+
+The React app runs separately from [`../frontend/`](../frontend/):
+
+```bash
+cd frontend
+npm install
+npm run dev            # http://localhost:5173 (proxies /api -> :4000)
+```
 
 If PostgreSQL is installed but stopped:
 
@@ -267,74 +279,87 @@ tests.
 
 ```
 HireATech_College_Project/
-├── package.json
-├── .env / .env.example
-├── README.md                   # short pointer to context/
+├── README.md                   # project root readme (backend + frontend)
 ├── HireATech_College_Project_Scope.md
 │
 ├── context/                    # all project docs, kept together
-│   ├── README.md               # this file
+│   ├── README.md               # this file (backend documentation)
 │   ├── HANDOFF.md              # full project journal / handoff
 │   ├── API.md                  # full endpoint contract
 │   ├── ERD.md                  # Mermaid ER diagram + cardinalities
 │   ├── DBMS_NOTES.md           # viva notes: normalization, transactions, locking
 │   └── TECHNICAL.md            # original technical specification
 │
-├── database/
-│   ├── create_database.sql
-│   ├── schema.sql              # 15 tables, constraints, indexes, view
-│   └── seed.sql                # areas, catalog, aliases, settings, demo users
+├── backend/                    # Express 5 + PostgreSQL API
+│   ├── package.json
+│   ├── .env / .env.example
+│   │
+│   ├── database/
+│   │   ├── create_database.sql
+│   │   ├── schema.sql          # 15 tables, constraints, indexes, view
+│   │   └── seed.sql            # areas, catalog, aliases, settings, demo users
+│   │
+│   ├── scripts/
+│   │   └── setup-db.js         # npm run db:setup
+│   │
+│   ├── src/
+│   │   ├── app.js              # Express wiring (helmet, cors, json, routes)
+│   │   ├── server.js           # startup, cron, graceful shutdown
+│   │   │
+│   │   ├── config/
+│   │   │   ├── env.js          # env parsing (DB, session, EmailJS, OTP, booking)
+│   │   │   └── db.js           # pg Pool, query(), withTransaction()
+│   │   │
+│   │   ├── middleware/
+│   │   │   ├── auth.js         # session cookie -> req.user (DB status re-check)
+│   │   │   ├── authorize.js    # role guard
+│   │   │   ├── rateLimit.js    # per-IP caps on login/register/OTP
+│   │   │   ├── validate.js     # express-validator -> 422
+│   │   │   ├── errorHandler.js # HttpError + PostgreSQL error mapping
+│   │   │   └── notFound.js
+│   │   │
+│   │   ├── modules/
+│   │   │   ├── auth/           # routes / controller / service / otp.service / validation
+│   │   │   ├── catalog/        # areas, categories, services, technician search
+│   │   │   ├── admin/          # users, approvals, catalog CRUD, bookings, stats
+│   │   │   ├── technicians/    # profile, offering, schedule, requests
+│   │   │   ├── bookings/       # customer bookings + expiry service
+│   │   │   └── reviews/        # public review list
+│   │   │
+│   │   ├── jobs/
+│   │   │   ├── bookingExpiry.job.js
+│   │   │   └── sessionCleanup.job.js
+│   │   │
+│   │   ├── routes/
+│   │   │   └── index.js        # mounts all modules under /api
+│   │   │
+│   │   └── utils/
+│   │       ├── asyncHandler.js
+│   │       ├── emailjs.js      # EmailJS REST sender + console fallback
+│   │       ├── httpError.js
+│   │       ├── otp.js          # code/challenge generation + bcrypt hashing
+│   │       ├── session.js      # token generation/hash + cookie helpers
+│   │       ├── pagination.js
+│   │       └── password.js
+│   │
+│   └── tests/
+│       ├── run.js              # starts API on :4100, runs all suites
+│       ├── admin.test.js       # 20 checks
+│       ├── technician.test.js  # 26 checks
+│       ├── bookings.test.js    # 35 checks
+│       ├── auth.test.js        # 45 checks (email verification + password reset)
+│       └── catalog.test.js     # 18 checks
 │
-├── scripts/
-│   └── setup-db.js             # npm run db:setup
-│
-├── src/
-│   ├── app.js                  # Express wiring (helmet, cors, json, routes)
-│   ├── server.js               # startup, cron, graceful shutdown
-│   │
-│   ├── config/
-│   │   ├── env.js              # env parsing (DB, session, EmailJS, OTP, booking)
-│   │   └── db.js               # pg Pool, query(), withTransaction()
-│   │
-│   ├── middleware/
-│   │   ├── auth.js             # session cookie -> req.user (DB status re-check)
-│   │   ├── authorize.js        # role guard
-│   │   ├── rateLimit.js        # per-IP caps on login/register/OTP
-│   │   ├── validate.js         # express-validator -> 422
-│   │   ├── errorHandler.js     # HttpError + PostgreSQL error mapping
-│   │   └── notFound.js
-│   │
-│   ├── modules/
-│   │   ├── auth/               # routes / controller / service / otp.service / validation
-│   │   ├── catalog/            # areas, categories, services, technician search
-│   │   ├── admin/              # users, approvals, catalog CRUD, bookings, stats
-│   │   ├── technicians/        # profile, offering, schedule, requests
-│   │   ├── bookings/           # customer bookings + expiry service
-│   │   └── reviews/            # public review list
-│   │
-│   ├── jobs/
-│   │   ├── bookingExpiry.job.js
-│   │   └── sessionCleanup.job.js
-│   │
-│   ├── routes/
-│   │   └── index.js            # mounts all modules under /api
-│   │
-│   └── utils/
-│       ├── asyncHandler.js
-│       ├── emailjs.js          # EmailJS REST sender + console fallback
-│       ├── httpError.js
-│       ├── otp.js              # code/challenge generation + bcrypt hashing
-│       ├── session.js          # token generation/hash + cookie helpers
-│       ├── pagination.js
-│       └── password.js
-│
-└── tests/
-    ├── run.js                  # starts API on :4100, runs all suites
-    ├── admin.test.js           # 20 checks
-    ├── technician.test.js      # 26 checks
-    ├── bookings.test.js        # 35 checks
-    ├── auth.test.js            # 45 checks (email verification + password reset)
-    └── catalog.test.js         # 18 checks
+└── frontend/                   # React 19 + TypeScript + Vite + Tailwind CSS
+    ├── package.json
+    ├── vite.config.ts          # dev proxy /api -> http://localhost:4000
+    └── src/
+        ├── main.tsx
+        ├── App.tsx             # router
+        ├── lib/                # api client, formatters
+        ├── components/         # shared UI kit + layout
+        ├── features/           # one folder per module (auth, catalog, …)
+        └── pages/              # route-level pages
 ```
 
 Each module follows the same layer flow:
@@ -505,8 +530,10 @@ Details:
   SHA-256) and the masked delivery status.
 - The code itself is bcrypt-hashed in `otp_codes.code_hash`.
 - A wrong code increments `attempts` atomically; the 5th wrong try burns the code.
-- Resending invalidates the previous code, keeps the response generic, and is
-  throttled to one per 60 s per account.
+- Resending replaces the previous code (the hash is swapped and the attempt
+  counter resets) while keeping the same `challenge_id`, so the client can
+  still verify the code that was just emailed. The response stays generic, and
+  resends are throttled to one per 60 s per account.
 - `POST /auth/login` returns `403` until `email_verified_at` is set, even with
   the right password.
 - Seeded demo accounts are pre-verified.
@@ -609,7 +636,7 @@ CREATE UNIQUE INDEX uq_bookings_active_slot
   the scope's original 2-minute figure is a setting change away).
 - Each booking stores `expires_at` at insert time.
 - Expiry happens two ways:
-  1. **Cron sweep** every 30 s (`src/jobs/bookingExpiry.job.js`) — bulk update +
+  1. **Cron sweep** every 30 s (`backend/src/jobs/bookingExpiry.job.js`) — bulk update +
      audit rows.
   2. **Lazy check** (`expireIfDue`) on booking reads, so the API never returns a
      stale `pending`.
@@ -740,8 +767,7 @@ exercised end to end without sending mail.
 
 Online payments, platform commission, in-app chat, GPS/maps/live tracking,
 multi-city expansion, job bidding, native mobile app, semantic (embedding)
-search, production monitoring/scaling, and the React frontend (separate
-repository).
+search, and production monitoring/scaling.
 
 ---
 

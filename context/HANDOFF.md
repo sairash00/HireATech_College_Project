@@ -27,7 +27,7 @@
 | PostgreSQL service | Running and **enabled at boot** |
 | Docs | README, API, ERD, DBMS notes, this handoff — all grouped in `context/` |
 | Git | Folder **is a git repository** (first commit `e617b02`) |
-| Frontend | Out of scope — handled by another team member |
+| Frontend | **React app in this repo** — `frontend/` (React 19 + TS + Vite + Tailwind), started 2026-12-02 |
 | Known blockers | None |
 
 Demo accounts are in section 11.
@@ -623,6 +623,7 @@ The test suites cleaned up after themselves; the database is in seed state.
 | Customer | customer@hireatech.local | Customer@123 |
 
 ```bash
+cd backend
 npm install        # fresh machine only
 npm run db:setup   # DESTRUCTIVE: drops/recreates tables, applies seed
 npm run dev        # API on :4000
@@ -630,6 +631,14 @@ npm run test:api   # suites on :4100
 ```
 
 Health: `GET http://localhost:4000/api/health`
+
+Frontend (separate package, same repo):
+
+```bash
+cd frontend
+npm install
+npm run dev        # React app on :5173, proxies /api -> :4000
+```
 
 `.env` keys: `PORT`, `CORS_ORIGIN`, `DB_*`, `DB_SSL`, `SESSION_COOKIE_NAME`,
 `SESSION_TTL_HOURS`, `COOKIE_SECURE`, `AUTH_MAX_FAILED_LOGINS`,
@@ -1112,7 +1121,7 @@ POST /auth/verify-email { challenge_id, code }
 POST /auth/resend-verification { email }
   ├─ always the same generic 200 message
   ├─ 60 s cooldown per account
-  └─ new code invalidates the previous one
+  └─ new code invalidates the previous one (the challenge_id is reused)
 ```
 
 `POST /auth/login` now returns `403` until `email_verified_at` is set, even when
@@ -1319,6 +1328,120 @@ again on any later date.
   hash; the resend cooldown was confirmed (second request inside 60 s created
   no new row).
 - Database back in seed state.
+
+---
+
+## 23. 2026-12-02 — Repository reorganisation + frontend start
+
+The user asked to move on to the frontend and to keep the whole project in one
+folder, split into two packages with the documentation outside both.
+
+### Repository layout (new)
+
+```
+HireATech_College_Project/
+├── context/      # all docs (unchanged location)
+├── backend/      # the API that used to live at the repo root
+│   ├── src/  database/  scripts/  tests/
+│   └── package.json  package-lock.json  .env  .env.example
+└── frontend/     # new React app
+```
+
+- The backend files were moved with `git mv`, so the history is preserved.
+- `node_modules/` moved to `backend/node_modules` (it belongs to the backend
+  `package.json`); the frontend installs its own dependencies.
+- `.env` and `.env.example` moved into `backend/`.
+- `.gitignore` stayed at the repo root and now also ignores `dist/`.
+- Nothing in the backend code changed: `npm run test:api` was re-run from
+  `backend/` and still reports **ALL TESTS PASSED (144/144)**.
+- Docs updated: `context/README.md` (quick start, project tree), `ERD.md`
+  (schema link), `DBMS_NOTES.md` (file paths), `TECHNICAL.md` (as-built note).
+
+### Frontend stack and decisions
+
+| Choice | Value |
+|---|---|
+| Framework | React 19 + TypeScript 7 + Vite 8 |
+| Styling | Tailwind CSS 4 (`@tailwindcss/vite`) |
+| Routing | React Router 7 |
+| HTTP | axios with `withCredentials: true`, base URL `/api` |
+| Auth | server-side session cookie (`hat_session`) — restored with `GET /auth/me` |
+| Dev proxy | Vite proxies `/api` → `http://localhost:4000` (same origin, so the cookie is first-party) |
+
+Module order agreed with the user: **auth first**, then the rest, one module
+at a time, covering every feature the backend already supports.
+
+### Module 1 — auth (delivered)
+
+Pages: login, register (customer / technician tabs), verify email, resend
+verification, forgot password, reset password, account settings, plus the
+role-aware header and route guards.
+
+Files: `frontend/src/features/auth/*` (types, api, `AuthContext`, route
+guards, six pages), `frontend/src/lib/api.ts` (axios client that normalises
+the `{ success, data, message }` / `{ success, error }` envelopes),
+`frontend/src/components/ui/*` (shared UI kit), `frontend/src/components/layout/*`
+(header, footer), `frontend/src/types/common.ts`, `frontend/src/hooks/useAreas.ts`.
+
+### Backend fix made while building the auth UI (resend verification)
+
+**Problem.** `POST /auth/resend-verification` used to mark the old OTP row as
+used and insert a **new** row with a **new** `challenge_id`, but the endpoint
+returns only a generic message (no challenge id, on purpose, for OWASP
+enumeration safety). The client therefore kept the old challenge id and could
+never verify the code that had just been emailed — the resend button was a
+dead end in every UI.
+
+**Fix** (`backend/src/modules/auth/otp.service.js`, `issue()`): there is now one
+live OTP row per account + purpose. Asking for a new code rotates the code
+hash, expiry and attempt counter **inside that row** and keeps its
+`challenge_hash`, so the challenge id the client already holds stays valid.
+The old code stops working because its bcrypt hash is replaced.
+
+- No endpoint response changed, so the enumeration guarantees are untouched.
+- `tests/auth.test.js` was updated: the two checks that encoded the old
+  behaviour ("resend invalidates the old code and issues a new one" and "the
+  previous challenge stops working after a resend") became "resend rotates the
+  code and keeps one live challenge" and "the challenge the client holds still
+  works after a resend".
+- `npm run test:api` → **ALL TESTS PASSED (144/144)** after the change.
+- Docs updated: `context/API.md` (resend section), `context/README.md`.
+
+### Frontend verification
+
+- `npm run build` in `frontend/` → clean TypeScript build.
+- Live check through the Vite proxy with the backend running: register →
+  resend → verify (same challenge id) → `GET /auth/me` → `PATCH /auth/me` →
+  logout → `401` afterwards; forgot/reset password; unknown-address and
+  known-address reset responses are byte-identical; `422` validation shape.
+- The database was returned to seed state afterwards (3 users, 0 bookings,
+  0 otp rows).
+
+### Gotchas recorded for the remaining modules
+
+See `context/API.md` for the full contract. The traps that already bit the
+auth module:
+
+- `login` returns a user object **without** `landmark` / `created_at`
+  (`GET /auth/me` has them) — the frontend type marks them optional.
+- `POST /auth/verify-email` returns the `getMe` shape (with `area_name`,
+  `bio`, `visit_charge`, `approval_status`).
+- `POST /auth/register/technician` adds `approval_status: "pending"` to the
+  returned user.
+- `PATCH /auth/me` returns the smaller `USER_COLUMNS` shape (no `area_name`).
+- `GET /catalog/areas` returns `{ areas: [...] }`, not a bare array.
+- Validation failures are `422` with `error.details[] = { field, message }`.
+- `POST /auth/forgot-password` and `POST /auth/reset-password` answer with a
+  top-level `message` and **no** `data` key, on purpose (OWASP).
+- `GET /catalog/technicians` items have **no `price`** field — the prices are
+  only on `GET /catalog/technicians/:id` → `services[].price`.
+- `service_count` / `review_count` are **strings** in the catalog endpoints but
+  **numbers** in the admin / technician / review endpoints — always parse.
+- `GET /bookings` (list) omits `customer_note`; the detail has it.
+- `POST /bookings` returns the detail row **without** `history`.
+- `POST /technician/services` returns no `service_name` — re-fetch the list.
+- `PUT /technician/categories` and `PUT /technician/schedule` **replace** the
+  whole selection / grid.
 
 
 

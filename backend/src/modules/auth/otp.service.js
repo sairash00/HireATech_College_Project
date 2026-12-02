@@ -8,24 +8,50 @@ const otpCodes = require('../../utils/otp');
  * Create a new one-time code for a user. Runs inside the caller's transaction
  * when `executor` is a pg client (registration) or on the pool otherwise.
  *
- * Asking for a new code invalidates the previous ones, as required by
- * context/TECHNICAL.md section 5.
+ * There is only **one** live challenge per account + purpose. Asking for a new
+ * code rotates the code inside the existing row and keeps its challenge id, so
+ * a client that already holds the challenge (the normal case: the user pressed
+ * "send a new code") can still verify the code that was just emailed. The old
+ * code stops working because its bcrypt hash is replaced, and the attempt
+ * counter is reset for the new code.
+ *
+ * The challenge id itself is not a secret — the emailed 6-digit code is — so
+ * keeping it stable does not weaken the flow.
  */
 async function issue(executor, { userId, purpose, ttlMinutes }) {
   const code = otpCodes.generateCode();
-  const challengeId = otpCodes.generateChallengeId();
-  const challengeHash = otpCodes.hashChallengeId(challengeId);
   const codeHash = await otpCodes.hashCode(code);
   const lifetime = ttlMinutes || env.otp.emailTtlMinutes;
   const expiresAt = new Date(Date.now() + lifetime * 60_000);
   const maxAttempts = env.otp.maxAttempts;
 
-  await executor.query(
-    `UPDATE otp_codes
-        SET used_at = now()
-      WHERE user_id = $1 AND purpose = $2 AND used_at IS NULL`,
+  const { rows } = await executor.query(
+    `SELECT otp_id
+       FROM otp_codes
+      WHERE user_id = $1 AND purpose = $2
+      ORDER BY created_at DESC, otp_id DESC
+      LIMIT 1
+      FOR UPDATE`,
     [userId, purpose],
   );
+
+  if (rows[0]) {
+    await executor.query(
+      `UPDATE otp_codes
+          SET code_hash = $2,
+              expires_at = $3,
+              attempts = 0,
+              used_at = NULL,
+              max_attempts = $4,
+              created_at = now()
+        WHERE otp_id = $1`,
+      [rows[0].otp_id, codeHash, expiresAt, maxAttempts],
+    );
+    return { challengeId: null, code, expiresAt };
+  }
+
+  const challengeId = otpCodes.generateChallengeId();
+  const challengeHash = otpCodes.hashChallengeId(challengeId);
 
   await executor.query(
     `INSERT INTO otp_codes
