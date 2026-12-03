@@ -1720,3 +1720,95 @@ real page inside the customer role guard was already the one being rendered.
 
 
 
+## 27. 2026-12-03 — Frontend module 5: admin dashboard
+
+Fifth frontend module: the admin can now oversee the whole platform and manage
+the catalog that technicians pick from.
+
+### Screens
+
+| Route | Screen |
+|---|---|
+| `/admin` | Stats, pending-approval queue and management shortcuts |
+| `/admin/users` | Account search, role/status filters and inline status changes |
+| `/admin/technicians` | Approval queue and approve / reject / suspend |
+| `/admin/categories` | Create, rename and deactivate catalog categories |
+| `/admin/services` | Create, edit and deactivate predefined services |
+| `/admin/bookings` | Booking oversight and administrative cancellation |
+
+All six routes sit inside `RequireRole roles={['admin']}`, and the admin links
+were added to `SiteHeader.tsx` (`/admin`, `/admin/users`,
+`/admin/technicians`, `/admin/categories`, `/admin/services`,
+`/admin/bookings`). The old `/admin` placeholder page was deleted.
+
+### `/admin`
+
+- No chart library: plain counters from `GET /admin/stats` — users by role,
+  technicians by approval, bookings by status, review count + average rating,
+  completed jobs and completed value.
+- The five newest `pending` technicians, with a link into the filtered list.
+- Shortcut cards to the five management screens.
+
+### `/admin/users`
+
+- `q` + `role` + `status` filters and `page` are all kept in the URL, so a
+  filtered view is shareable.
+- Each row has an account-status select (active / suspended / deactivated)
+  wired to `PATCH /admin/users/:id/status`, followed by a re-read of the list.
+- The backend refuses to change the signed-in admin's own status (400); the
+  message is surfaced in the error alert.
+
+### `/admin/technicians`
+
+- `q` + `approval_status` filters and pagination.
+- Each card shows area, phone, visit charge, service count, completed jobs,
+  bio, the decision timestamp and both badges (approval + account status).
+- **Approve / Reject / Suspend** call `PATCH /admin/technicians/:id/approval`.
+  Only approved + active technicians appear in the public search.
+
+### `/admin/categories` and `/admin/services`
+
+- Both screens use the soft-delete semantics of the API: **DELETE deactivates**
+  the row, and a separate `PATCH { is_active: true }` reactivates it.
+  Deactivating a category also deactivates every service inside it.
+- Category rows edit name + description inline; service rows edit name,
+  description and category. The create forms only allow active categories.
+- The service list can be filtered by `category_id` through the URL.
+
+### `/admin/bookings`
+
+- Status tabs plus `technician_id`, `customer_id`, `from` and `to` filters and
+  pagination. `booking_date` is rendered as the plain `YYYY-MM-DD` string, so
+  the day never shifts.
+- An admin cancellation shows only for `pending`, `accepted` and
+  `in_progress`, and the reason is mandatory client-side too
+  (`PATCH /admin/bookings/:id/cancel` requires 3–500 characters). The card
+  then shows who closed the booking and why.
+
+### Verified
+
+- `npm run typecheck` → clean; `npm run lint` → only the existing
+  `react(set-state-in-effect)` warnings shared by every data-loading page.
+- Read endpoints exercised live through the Vite proxy: stats, users,
+  technicians, categories, services and bookings.
+- Write endpoints exercised live: create/update/deactivate/reactivate a
+  category and a service, suspend + reactivate a user, suspend + approve the
+  technician, and an administrative booking cancellation (a real booking was
+  created through the customer API and cancelled with a reason).
+- The browser was driven through the real login form (admin demo account):
+  all six screens render, a category and a service were created through the
+  forms, the user-status select, the technician decision buttons and the
+  booking cancel form were all used successfully.
+- Test rows and sessions were deleted afterwards; seed state restored:
+  3 users, 6 categories, 31 services, 5 offerings, 18 schedule cells,
+  0 bookings / reviews / OTP codes / sessions.
+
+### Note
+
+- The backend has **no area CRUD**, so the admin module has no area screen.
+- `GET /admin/stats` mixes types: the `COUNT(*)` maps are numbers, while
+  `average_rating` and `completed_value` arrive as strings; `formatMoney`
+  handles the latter.
+- For admins the public "Find a technician" / "Services" links are hidden, so
+  the workspace nav is Home + the six admin screens and fits on one line. The
+  public catalog routes still exist and can be visited directly.

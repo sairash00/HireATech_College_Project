@@ -1,5 +1,11 @@
 import { Route, Routes } from 'react-router-dom'
 import { Layout } from './components/layout/Layout'
+import { AdminBookingsPage } from './features/admin/pages/AdminBookingsPage'
+import { AdminCategoriesPage } from './features/admin/pages/AdminCategoriesPage'
+import { AdminDashboardPage } from './features/admin/pages/AdminDashboardPage'
+import { AdminServicesPage } from './features/admin/pages/AdminServicesPage'
+import { AdminTechniciansPage } from './features/admin/pages/AdminTechniciansPage'
+import { AdminUsersPage } from './features/admin/pages/AdminUsersPage'
 import { AccountPage } from './features/auth/pages/AccountPage'
 import { ForgotPasswordPage } from './features/auth/pages/ForgotPasswordPage'
 import { LoginPage } from './features/auth/pages/LoginPage'
@@ -21,7 +27,6 @@ import { TechnicianProfileSettingsPage } from './features/technician/pages/Techn
 import { TechnicianSchedulePage } from './features/technician/pages/TechnicianSchedulePage'
 import { TechnicianServicesPage } from './features/technician/pages/TechnicianServicesPage'
 import { HomePage } from './pages/HomePage'
-import { ModulePlaceholder } from './pages/ModulePlaceholder'
 import { NotFoundPage } from './pages/NotFoundPage'
 
 export default function App() {
@@ -58,15 +63,12 @@ export default function App() {
           </Route>
 
           <Route element={<RequireRole roles={['admin']} />}>
-            <Route
-              path="/admin"
-              element={
-                <ModulePlaceholder
-                  title="Admin dashboard"
-                  description="Approvals, users, catalog management, booking oversight and statistics will live here. Built in the admin module."
-                />
-              }
-            />
+            <Route path="/admin" element={<AdminDashboardPage />} />
+            <Route path="/admin/users" element={<AdminUsersPage />} />
+            <Route path="/admin/technicians" element={<AdminTechniciansPage />} />
+            <Route path="/admin/categories" element={<AdminCategoriesPage />} />
+            <Route path="/admin/services" element={<AdminServicesPage />} />
+            <Route path="/admin/bookings" element={<AdminBookingsPage />} />
           </Route>
         </Route>
 

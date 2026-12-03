@@ -46,7 +46,7 @@ src/
 │   └── ui/                  # Alert, FormField, Spinner, EmptyState, Pagination, StatusBadge
 ├── features/                # one folder per backend module
 │   └── auth/                # types, api, AuthContext, route guards, pages
-└── pages/                   # route-level pages (home, 404, module placeholders)
+└── pages/                   # route-level pages (home, 404)
 ```
 
 Each feature folder follows the same shape:
@@ -67,7 +67,7 @@ features/<module>/
 | Catalog — browse, fuzzy search, filters, technician profile, services, public reviews | ✅ done |
 | Customer — booking, tracking, cancellation, reviews | ✅ done |
 | Technician — dashboard, jobs, profile, services, schedule | ✅ done |
-| Admin — approvals, users, catalog CRUD, bookings, stats | next |
+| Admin — approvals, users, catalog CRUD, bookings, stats | ✅ done |
 
 ### Module 2 — catalog
 
@@ -111,6 +111,24 @@ UTC on the date strings themselves, so it can never drift.
 
 The technician nav links live in `SiteHeader.tsx`; the pages are in
 `src/features/technician/`.
+
+### Module 5 — admin dashboard
+
+| Route | Screen |
+|---|---|
+| `/admin` | Platform stats (users by role, technicians by approval, bookings by status, reviews, completed jobs/value), the pending-approval queue and shortcuts. |
+| `/admin/users` | Search (`q`) + role/status filters, pagination, and an inline account-status select (active / suspended / deactivated). |
+| `/admin/technicians` | Search + approval filter; each card shows area, phone, visit charge, service/completed counts, bio, and Approve / Reject / Suspend. |
+| `/admin/categories` | Create a category, rename/edit one inline, deactivate or reactivate it. Deactivation also deactivates its services. |
+| `/admin/services` | Create a service in a category, edit name/description/category inline, deactivate or reactivate it. Filter the list by category (in the URL). |
+| `/admin/bookings` | Status tabs, technician/customer id and date-range filters, pagination, and an administrative cancel with a required reason. |
+
+The admin endpoints are all under `src/features/admin/` (`types.ts`, `api.ts`,
+`pages/`). There is **no area management** in the backend, so the admin module
+does not expose one. Categories and services are never hard-deleted — the
+delete endpoints are soft deactivations so old bookings keep their references.
+`GET /api/admin/stats` returns counts as numbers but `average_rating` and
+`completed_value` as strings; the UI formats them accordingly.
 
 ## Auth model
 

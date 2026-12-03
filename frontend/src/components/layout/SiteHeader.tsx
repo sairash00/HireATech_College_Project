@@ -11,7 +11,14 @@ const roleLinks: Record<UserRole, { to: string; label: string }[]> = {
     { to: '/technician/schedule', label: 'Schedule' },
     { to: '/technician/profile', label: 'Profile' },
   ],
-  admin: [{ to: '/admin', label: 'Admin dashboard' }],
+  admin: [
+    { to: '/admin', label: 'Dashboard' },
+    { to: '/admin/users', label: 'Users' },
+    { to: '/admin/technicians', label: 'Technicians' },
+    { to: '/admin/categories', label: 'Categories' },
+    { to: '/admin/services', label: 'Services' },
+    { to: '/admin/bookings', label: 'Bookings' },
+  ],
 }
 
 export function SiteHeader() {
@@ -39,26 +46,30 @@ export function SiteHeader() {
           >
             Home
           </NavLink>
-          <NavLink
-            to="/browse"
-            className={({ isActive }) =>
-              `rounded-lg px-3 py-2 text-sm font-medium ${
-                isActive ? 'bg-brand-50 text-brand-800' : 'text-brand-700 hover:bg-brand-50'
-              }`
-            }
-          >
-            Find a technician
-          </NavLink>
-          <NavLink
-            to="/services"
-            className={({ isActive }) =>
-              `rounded-lg px-3 py-2 text-sm font-medium ${
-                isActive ? 'bg-brand-50 text-brand-800' : 'text-brand-700 hover:bg-brand-50'
-              }`
-            }
-          >
-            Services
-          </NavLink>
+          {user?.role !== 'admin' ? (
+            <>
+              <NavLink
+                to="/browse"
+                className={({ isActive }) =>
+                  `rounded-lg px-3 py-2 text-sm font-medium ${
+                    isActive ? 'bg-brand-50 text-brand-800' : 'text-brand-700 hover:bg-brand-50'
+                  }`
+                }
+              >
+                Find a technician
+              </NavLink>
+              <NavLink
+                to="/services"
+                className={({ isActive }) =>
+                  `rounded-lg px-3 py-2 text-sm font-medium ${
+                    isActive ? 'bg-brand-50 text-brand-800' : 'text-brand-700 hover:bg-brand-50'
+                  }`
+                }
+              >
+                Services
+              </NavLink>
+            </>
+          ) : null}
           {user
             ? roleLinks[user.role].map((link) => (
                 <NavLink
