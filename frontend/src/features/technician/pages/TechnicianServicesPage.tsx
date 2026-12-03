@@ -5,6 +5,7 @@ import { catalogApi } from '../../catalog/api'
 import { ApiError } from '../../../lib/api'
 import { formatMoney } from '../../../lib/format'
 import { technicianApi } from '../api'
+import { ApprovalNotice } from '../components/ApprovalNotice'
 import type { CatalogService } from '../../catalog/types'
 import type { OfferedService, TechnicianCategory } from '../types'
 
@@ -140,6 +141,8 @@ export function TechnicianServicesPage() {
         The services you offer and what you charge for each of them. The estimate a customer
         sees is this price plus your visit charge.
       </p>
+
+      <ApprovalNotice />
 
       {error ? (
         <div className="mt-4">

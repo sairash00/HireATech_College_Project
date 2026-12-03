@@ -1812,3 +1812,53 @@ were added to `SiteHeader.tsx` (`/admin`, `/admin/users`,
 - For admins the public "Find a technician" / "Services" links are hidden, so
   the workspace nav is Home + the six admin screens and fits on one line. The
   public catalog routes still exist and can be visited directly.
+## 28. 2026-12-03 — Technician approval gate made explicit in the UI
+
+The technician lifecycle has two separate gates:
+
+1. **Email verification (OTP)** — issued at registration, proves the address
+   and lets the technician sign in.
+2. **Admin approval** — `technician_profiles.approval_status` stays `pending`
+   until an administrator approves the account. Only `approved` + active
+   technicians appear in customer search, and the technician API refuses
+   booking acceptance with *"Your technician account is not approved to accept
+   bookings"* while the status is not `approved`.
+
+The backend already enforced this; the UI now makes it obvious. A shared
+`features/technician/components/ApprovalNotice.tsx` is rendered on the
+dashboard, jobs, services, schedule and profile screens:
+
+- `pending` → amber "Waiting for admin approval" banner explaining that email
+  is verified, setup is allowed, but search visibility and accepting bookings
+  wait for the admin.
+- `rejected` / `suspended` → red banner explaining the account is hidden and
+  cannot take bookings.
+
+The old one-off notice at the bottom of the profile page was replaced by this
+shared banner.
+
+### Verified
+
+- Registered a new technician, verified the OTP, and logged in through the real
+  form → `/technician` showed the pending banner.
+- Approved the same technician through `PATCH /admin/technicians/:id/approval`
+  and reloaded → the banner disappeared (the account was then `approved`).
+- Test account and sessions deleted; seed restored (3 users, 1 profile,
+  6 categories, 31 services, 18 schedule cells, 0 bookings/OTP/sessions).
+
+### Module audit
+
+Every backend route now has a frontend consumer:
+
+- auth: register (customer/technician), login, verify, resend, forgot/reset,
+  logout, me, update me;
+- catalog: areas, categories, services by category, technician search,
+  technician detail (+ schedule inside the detail);
+- bookings: create, list, detail, cancel, review;
+- technician: profile, categories, services CRUD, schedule, bookings/respond/
+  status/cancel, stats;
+- reviews: public list by technician;
+- admin: users, technician approvals, categories, services, bookings, stats.
+
+No functional module is left. The only remaining work is the visual design
+pass.

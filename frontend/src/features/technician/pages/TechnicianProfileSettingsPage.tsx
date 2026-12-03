@@ -4,17 +4,15 @@ import { InlineSpinner, Spinner } from '../../../components/ui/Spinner'
 import { StatusBadge } from '../../../components/ui/StatusBadge'
 import { RatingStars } from '../../reviews/components/RatingStars'
 import { catalogApi } from '../../catalog/api'
-import { useAuth } from '../../auth/AuthContext'
 import { ApiError } from '../../../lib/api'
 import { formatDateTime, formatMoney } from '../../../lib/format'
 import { technicianApi } from '../api'
+import { ApprovalNotice } from '../components/ApprovalNotice'
 import type { TechnicianCategory, TechnicianProfile } from '../types'
 
 const MAX_CATEGORIES = 3
 
 export function TechnicianProfileSettingsPage() {
-  const { user } = useAuth()
-
   const [profile, setProfile] = useState<TechnicianProfile | null>(null)
   const [allCategories, setAllCategories] = useState<TechnicianCategory[]>([])
   const [selectedCategories, setSelectedCategories] = useState<number[]>([])
@@ -105,6 +103,8 @@ export function TechnicianProfileSettingsPage() {
       <p className="mt-1 text-sm text-brand-600">
         This is what the customers see on your public page.
       </p>
+
+      <ApprovalNotice />
 
       {error ? (
         <div className="mt-4">
@@ -257,14 +257,6 @@ export function TechnicianProfileSettingsPage() {
         <p className="mt-4 text-xs text-brand-400">
           Approved on {formatDateTime(profile.approved_at)}.
         </p>
-      ) : null}
-      {user?.role === 'technician' && profile?.approval_status !== 'approved' ? (
-        <div className="mt-4">
-          <Alert tone="warning">
-            Your account is not approved yet, so you cannot accept new bookings. An
-            administrator has to approve it first.
-          </Alert>
-        </div>
       ) : null}
     </div>
   )

@@ -10,6 +10,7 @@ import { ApiError } from '../../../lib/api'
 import { formatDate, formatDateTime, formatMoney, titleCase } from '../../../lib/format'
 import type { BookingStatus, Paginated } from '../../../types/common'
 import { technicianApi } from '../api'
+import { ApprovalNotice } from '../components/ApprovalNotice'
 import type { TechnicianBookingItem, TechnicianStats } from '../types'
 
 const FILTERS: { value: BookingStatus | ''; label: string }[] = [
@@ -98,6 +99,8 @@ export function TechnicianJobsPage() {
       <p className="mt-1 text-sm text-brand-600">
         Answer the incoming requests and move the accepted jobs through their steps.
       </p>
+
+      <ApprovalNotice />
 
       <div className="mt-6 flex flex-wrap gap-2">
         {FILTERS.map((filter) => (
@@ -361,6 +364,8 @@ export function TechnicianDashboardPage() {
       <p className="mt-1 text-sm text-brand-600">
         Your requests, jobs, prices and weekly availability.
       </p>
+
+      <ApprovalNotice />
 
       {error ? (
         <div className="mt-4">

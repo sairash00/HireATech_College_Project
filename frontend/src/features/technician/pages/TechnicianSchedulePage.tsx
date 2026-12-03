@@ -5,6 +5,7 @@ import { ApiError } from '../../../lib/api'
 import { SLOT_LABELS, WEEKDAYS } from '../../../lib/format'
 import type { Slot } from '../../../types/common'
 import { technicianApi } from '../api'
+import { ApprovalNotice } from '../components/ApprovalNotice'
 import type { ScheduleEntry } from '../types'
 
 const SLOTS: Slot[] = ['morning', 'noon', 'evening', 'night']
@@ -89,6 +90,8 @@ export function TechnicianSchedulePage() {
         Tick the slots you work. A customer can only book a slot that is ticked, and
         changing the grid does not touch the bookings you already have.
       </p>
+
+      <ApprovalNotice />
 
       {error ? (
         <div className="mt-4">

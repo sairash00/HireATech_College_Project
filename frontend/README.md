@@ -112,6 +112,12 @@ UTC on the date strings themselves, so it can never drift.
 The technician nav links live in `SiteHeader.tsx`; the pages are in
 `src/features/technician/`.
 
+A technician whose `approval_status` is not `approved` sees a persistent
+notice on every technician screen (`ApprovalNotice`). Email verification via
+OTP only proves the address and allows sign-in; an administrator must still
+approve the account before it appears in customer search and can accept
+bookings.
+
 ### Module 5 — admin dashboard
 
 | Route | Screen |
