@@ -1629,5 +1629,94 @@ frontend/src/features/reviews/components/RatingInput.tsx   # the star picker
 Styling is **not** the priority any more: the remaining modules are built for
 functionality first, and the visual polish is done at the very end.
 
+---
+
+## 26. 2026-12-03 — Frontend module 4: technician dashboard
+
+Fourth frontend module: the technician can now manage their whole side of the
+platform.
+
+### Screens
+
+| Route | Screen |
+|---|---|
+| `/technician` | Dashboard (stats + incoming requests + shortcuts) |
+| `/technician/jobs` | Job list with status filter and the action buttons |
+| `/technician/profile` | Bio, visit charge and the category selector |
+| `/technician/services` | Offered services and prices |
+| `/technician/schedule` | Weekly availability grid |
+
+### `/technician` (dashboard)
+
+- Four stat cards from `GET /technician/stats`: pending requests, active
+  jobs, completed jobs and the average rating (stars).
+- The five newest pending requests, each linking into the job list.
+- Shortcuts to the four management screens.
+
+### `/technician/jobs`
+
+- Status filter (all + the seven booking statuses) kept in the URL and
+  pagination.
+- Actions driven by the booking state machine:
+  `pending → accept / reject`, `accepted → start / cancel`,
+  `in_progress → complete`.
+- The customer phone and landmark stay hidden until the job is accepted (the
+  backend gate), and the card says so while the request is still pending.
+- A completed job shows whether the customer has already reviewed it.
+
+### `/technician/profile`
+
+- Read-only account block (name, email, phone, area, approval status,
+  rating) with a pointer to the shared account settings.
+- Editable bio (2000 chars) and visit charge (`PATCH /technician/profile`).
+- Category selector limited to 3, saved with `PUT /technician/categories`.
+  Changing it deactivates the offerings outside the new selection — the UI
+  happens to say so.
+
+### `/technician/services`
+
+- `GET /technician/services` lists every offering, active and inactive.
+- "Add a service": the dropdown only contains the services of the
+  technician's categories that are not offered yet; `POST /technician/services`
+  does not return the service name, so the list is re-read afterwards.
+- Inline price edit (`PATCH`), "Stop offering" (`DELETE`, a soft
+  deactivation) and "Offer again" (`PATCH is_active: true`).
+
+### `/technician/schedule`
+
+- The 7 × 4 grid. The whole grid (all 28 cells, available or not) is sent to
+  `PUT /technician/schedule`, because the endpoint **replaces** the schedule.
+- Per-day "All / None" shortcuts.
+
+### Verified
+
+- `npm run build` → clean TypeScript build.
+- Every write endpoint exercised live through the Vite proxy:
+  profile patch, category replace, add service, price patch, deactivate,
+  full schedule replace.
+- The browser was driven through the real login form: the technician lands on
+  `/technician`, all five screens render, and pressing **Accept** on the
+  pending request moves it out of the pending list.
+- The seeded technician data was restored afterwards (bio, 200 visit charge,
+  5 offerings, 18 schedule cells, 3 users, 0 bookings).
+
+### Files
+
+```
+frontend/src/features/technician/
+├── types.ts                    # profile, offering, schedule, booking, stats
+├── api.ts                      # the whole /technician/* surface
+└── pages/
+    ├── TechnicianJobsPage.tsx           # dashboard + job list (+ stats bar)
+    ├── TechnicianProfileSettingsPage.tsx
+    ├── TechnicianServicesPage.tsx
+    └── TechnicianSchedulePage.tsx
+```
+
+### Note
+
+The duplicate `/book/new` placeholder route was removed from `App.tsx` — the
+real page inside the customer role guard was already the one being rendered.
+
 
 

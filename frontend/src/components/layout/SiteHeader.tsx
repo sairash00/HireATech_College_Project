@@ -4,7 +4,13 @@ import { ROLE_HOME, type UserRole } from '../../types/common'
 
 const roleLinks: Record<UserRole, { to: string; label: string }[]> = {
   customer: [{ to: '/dashboard', label: 'My bookings' }],
-  technician: [{ to: '/technician', label: 'Technician dashboard' }],
+  technician: [
+    { to: '/technician', label: 'Dashboard' },
+    { to: '/technician/jobs', label: 'Jobs' },
+    { to: '/technician/services', label: 'Services' },
+    { to: '/technician/schedule', label: 'Schedule' },
+    { to: '/technician/profile', label: 'Profile' },
+  ],
   admin: [{ to: '/admin', label: 'Admin dashboard' }],
 }
 

@@ -13,6 +13,13 @@ import { NewBookingPage } from './features/bookings/pages/NewBookingPage'
 import { BrowsePage } from './features/catalog/pages/BrowsePage'
 import { ServicesPage } from './features/catalog/pages/ServicesPage'
 import { TechnicianProfilePage } from './features/catalog/pages/TechnicianProfilePage'
+import {
+  TechnicianDashboardPage,
+  TechnicianJobsPage,
+} from './features/technician/pages/TechnicianJobsPage'
+import { TechnicianProfileSettingsPage } from './features/technician/pages/TechnicianProfileSettingsPage'
+import { TechnicianSchedulePage } from './features/technician/pages/TechnicianSchedulePage'
+import { TechnicianServicesPage } from './features/technician/pages/TechnicianServicesPage'
 import { HomePage } from './pages/HomePage'
 import { ModulePlaceholder } from './pages/ModulePlaceholder'
 import { NotFoundPage } from './pages/NotFoundPage'
@@ -43,15 +50,11 @@ export default function App() {
           </Route>
 
           <Route element={<RequireRole roles={['technician']} />}>
-            <Route
-              path="/technician"
-              element={
-                <ModulePlaceholder
-                  title="Technician dashboard"
-                  description="Incoming requests, your services, prices, weekly schedule and job statistics will live here. Built in the technician module."
-                />
-              }
-            />
+            <Route path="/technician" element={<TechnicianDashboardPage />} />
+            <Route path="/technician/jobs" element={<TechnicianJobsPage />} />
+            <Route path="/technician/profile" element={<TechnicianProfileSettingsPage />} />
+            <Route path="/technician/services" element={<TechnicianServicesPage />} />
+            <Route path="/technician/schedule" element={<TechnicianSchedulePage />} />
           </Route>
 
           <Route element={<RequireRole roles={['admin']} />}>
@@ -71,19 +74,6 @@ export default function App() {
         <Route path="/browse" element={<BrowsePage />} />
         <Route path="/services" element={<ServicesPage />} />
         <Route path="/technicians/:technicianId" element={<TechnicianProfilePage />} />
-
-        {/* Customer module (next) */}
-        <Route element={<RequireRole roles={['customer']} />}>
-          <Route
-            path="/book/new"
-            element={
-              <ModulePlaceholder
-                title="Book a service"
-                description="Pick a date and a time slot, see the estimate and send the request. Built in the customer module."
-              />
-            }
-          />
-        </Route>
 
         <Route path="*" element={<NotFoundPage />} />
       </Route>

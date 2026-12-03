@@ -66,8 +66,8 @@ features/<module>/
 | Auth — login, register, email verification, password reset, account settings | ✅ done |
 | Catalog — browse, fuzzy search, filters, technician profile, services, public reviews | ✅ done |
 | Customer — booking, tracking, cancellation, reviews | ✅ done |
-| Technician — profile, services, schedule, requests | next |
-| Admin — approvals, users, catalog CRUD, bookings, stats | planned |
+| Technician — dashboard, jobs, profile, services, schedule | ✅ done |
+| Admin — approvals, users, catalog CRUD, bookings, stats | next |
 
 ### Module 2 — catalog
 
@@ -98,6 +98,19 @@ The platform runs on Birtamod time (`Asia/Kathmandu`). The API returns
 timestamp in the platform timezone — so a browser outside Nepal still shows
 the correct local day. Calendar maths (`addDays`, `isoWeekdayOfDate`) runs in
 UTC on the date strings themselves, so it can never drift.
+
+### Module 4 — technician dashboard
+
+| Route | Screen |
+|---|---|
+| `/technician` | Dashboard: stats (pending, active, completed, rating), incoming requests and shortcuts. |
+| `/technician/jobs` | Every job with a status filter; accept/reject pending requests, start an accepted job, mark it completed, cancel it. |
+| `/technician/profile` | Read-only account block, editable bio + visit charge, and the category selector (max 3). |
+| `/technician/services` | The offerings: add a service from your categories with a price, edit a price, stop/restart an offering. Inactive offerings are kept for old bookings. |
+| `/technician/schedule` | The 7 × 4 weekly grid (days × morning/noon/evening/night), saved as a whole. |
+
+The technician nav links live in `SiteHeader.tsx`; the pages are in
+`src/features/technician/`.
 
 ## Auth model
 
