@@ -1,7 +1,11 @@
 import {
+  AirVent,
+  Anvil,
   ArrowRight,
   BadgeCheck,
+  Bug,
   CalendarCheck,
+  Grid3x3,
   Hammer,
   Lock,
   Paintbrush,
@@ -9,6 +13,8 @@ import {
   ShieldCheck,
   Sparkles,
   Star,
+  Trees,
+  Truck,
   Wrench,
   Zap,
 } from 'lucide-react'
@@ -23,6 +29,12 @@ const categories = [
   { name: 'Cleaning', icon: Sparkles, tint: 'bg-sky', search: 'Cleaning' },
   { name: 'Painting', icon: Paintbrush, tint: 'bg-peach', search: 'Painting' },
   { name: 'Appliance repair', icon: BadgeCheck, tint: 'bg-sage', search: 'Appliance' },
+  { name: 'AC & cooling', icon: AirVent, tint: 'bg-sky', search: 'AC & Cooling' },
+  { name: 'Pest control', icon: Bug, tint: 'bg-sage', search: 'Pest' },
+  { name: 'Tiling & masonry', icon: Grid3x3, tint: 'bg-peach', search: 'Masonry' },
+  { name: 'Welding & metal', icon: Anvil, tint: 'bg-sky', search: 'Welding' },
+  { name: 'Gardening', icon: Trees, tint: 'bg-sage', search: 'Gardening' },
+  { name: 'Moving & shifting', icon: Truck, tint: 'bg-peach', search: 'Moving' },
 ]
 
 const steps = [
@@ -67,9 +79,9 @@ export function HomePage() {
             </h1>
 
             <p className="mt-5 max-w-[56ch] text-[15px] leading-7 text-muted sm:text-base">
-              Plumbers, electricians, carpenters, cleaners, appliance repair experts and
-              painters around Birtamod. Compare prices and reviews, then book a slot that
-              suits you.
+              Plumbers, electricians, carpenters, cleaners, appliance and AC technicians,
+              painters, gardeners, movers and more around Birtamod. Compare prices and
+              reviews, then book a slot that suits you.
             </p>
 
             <div className="mt-7 flex flex-wrap items-center gap-3">
@@ -243,8 +255,8 @@ export function HomePage() {
 
           <div className="grid grid-cols-2 gap-px bg-white/10">
             {[
-              { value: '31', label: 'Predefined services' },
-              { value: '6', label: 'Service categories' },
+              { value: '61', label: 'Predefined services' },
+              { value: '12', label: 'Service categories' },
               { value: '4', label: 'Time slots per day' },
               { value: '0', label: 'Online payment needed' },
             ].map((stat) => (

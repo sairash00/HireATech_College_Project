@@ -1916,3 +1916,52 @@ Shared primitives live in `src/index.css` (`.card`, `.btn-primary`,
   no longer stay highlighted on their child routes.
 - No functional code paths were changed; only markup/classes.
 
+
+## 30. 2026-12-04 — Showcase seed data (accounts, catalog, reviews)
+
+### What changed
+
+- `backend/database/seed.sql` now seeds a full demo dataset in addition to the
+  three original accounts:
+  - **12 categories** (added AC & Cooling, Pest Control, Masonry & Tiling,
+    Welding & Metalwork, Gardening & Yard Work, Moving & Shifting) and
+    **61 services** with search aliases for the new catalog.
+  - **10 more technicians** (`tech1…tech10@hireatech.local` / `Tech@123`).
+    `tech1…tech8` are approved with bios, 1–3 categories, services, prices and
+    a Mon–Sat schedule; `tech9` and `tech10` stay **pending** so the admin
+    approval queue is populated.
+  - **10 more customers** (`customer1…customer10@hireatech.local` /
+    `Customer@123`), spread across the ten Birtamod areas.
+  - **36 completed bookings + 36 reviews** so browse cards and profiles show
+    real ratings (4.25–4.75) instead of "New".
+  - **12 live bookings** (6 pending, 4 accepted, 2 in progress) so the customer,
+    technician and admin dashboards all have work to show. Pending rows expire
+    in 30 days, not 2 hours.
+- Every approved technician covers at least one category, so all twelve home
+  category tiles return results.
+- `frontend/src/pages/HomePage.tsx`: added the six new category tiles, updated
+  the hero copy, and corrected the stats to 61 services / 12 categories.
+- `frontend/src/features/auth/pages/LoginPage.tsx`: demo card now hints at the
+  numbered technician/customer accounts below the three primary buttons.
+- `frontend/README.md`: added a Demo accounts table.
+
+### Verified
+
+- `npm run db:setup` completes cleanly.
+- API: 9 approved technicians in search, 2 pending for approval, 12 categories,
+  36 reviews, 36 completed + 12 live bookings, average rating 4.50.
+- Search returns results for every category tile (`Pest`, `Moving`,
+  `AC & Cooling`, `Masonry`, `Gardening`, `Welding`).
+- Logged in as `tech1@hireatech.local` and `customer1@hireatech.local`;
+  passwords match the seed hashes.
+- `npm run typecheck` and `npm run build` pass.
+- Screenshotted home, browse, services, admin dashboard, technician jobs and
+  login at 1440px, plus home at 390px.
+
+### Notes
+
+- `npm run db:setup` (or `db:reset`) is destructive: it drops and re-seeds all
+  app tables. Do not run it if real data has been entered.
+- `npm run test:api` creates and cleans its own fixtures, but it touches the
+  seeded technician (id 2); re-run `db:setup` afterwards if the demo data must
+  be pristine.

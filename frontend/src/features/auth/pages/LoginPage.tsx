@@ -146,6 +146,12 @@ export function LoginPage() {
             </button>
           ))}
         </div>
+        <p className="mt-3 text-[11px] leading-5 text-brand-500">
+          More technicians: <span className="font-semibold">tech1…tech10@hireatech.local</span>{' '}
+          (Tech@123). More customers:{' '}
+          <span className="font-semibold">customer1…customer10@hireatech.local</span>{' '}
+          (Customer@123).
+        </p>
       </div>
     </AuthShell>
   )

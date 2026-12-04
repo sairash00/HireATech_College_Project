@@ -19,6 +19,22 @@ without any CORS setup. **The backend must be running** (see
 cd ../backend && npm run dev
 ```
 
+## Demo accounts
+
+The seed creates one admin, eleven technicians and eleven customers. Every
+technician except the two newest has an approved profile, services, a weekly
+schedule and real reviews; the two newest sit in the admin approval queue.
+
+| Role | Emails | Password |
+|---|---|---|
+| Admin | `admin@hireatech.local` | `Admin@123` |
+| Technician | `tech@hireatech.local`, `tech1…tech10@hireatech.local` | `Tech@123` |
+| Customer | `customer@hireatech.local`, `customer1…customer10@hireatech.local` | `Customer@123` |
+
+The login screen has one-click buttons for the three primary accounts and a
+hint listing the numbered ones. `tech9` and `tech10` are pending approval, so
+they are ideal for demonstrating the admin approval flow.
+
 ## Scripts
 
 | Command | What it does |
