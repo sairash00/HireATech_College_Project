@@ -62,48 +62,59 @@ export function AccountPage() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-3xl px-4 py-8">
-      <h1 className="text-2xl font-bold">Account settings</h1>
-      <p className="mt-1 text-sm text-brand-600">
+    <div className="page max-w-3xl">
+      <p className="eyebrow">Account</p>
+      <h1 className="page-heading mt-2">Account settings</h1>
+      <p className="mt-3 max-w-2xl text-sm leading-6 text-muted">
         Your contact details are only shared with the other party once a booking is
         accepted.
       </p>
 
-      <div className="mt-6 grid gap-6 md:grid-cols-3">
-        <div className="card p-4 text-sm">
-          <p className="text-xs uppercase tracking-wide text-brand-500">Email</p>
-          <p className="mt-1 font-semibold text-brand-900">{user.email}</p>
-          <p className="mt-3 text-xs uppercase tracking-wide text-brand-500">Role</p>
-          <p className="mt-1 font-semibold text-brand-900">{titleCase(user.role)}</p>
+      <div className="mt-6 grid gap-4 md:grid-cols-3">
+        <div className="card p-5 text-sm">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-brand-500">
+            Email
+          </p>
+          <p className="mt-2 break-all font-semibold text-ink">{user.email}</p>
+          <p className="mt-4 text-[11px] font-semibold uppercase tracking-[0.12em] text-brand-500">
+            Role
+          </p>
+          <p className="mt-2 font-semibold text-ink">{titleCase(user.role)}</p>
         </div>
-        <div className="card p-4 text-sm">
-          <p className="text-xs uppercase tracking-wide text-brand-500">Email verification</p>
-          <div className="mt-1">
+        <div className="card p-5 text-sm">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-brand-500">
+            Email verification
+          </p>
+          <div className="mt-2">
             {user.email_verified_at ? (
-              <span className="badge bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200">
+              <span className="badge bg-sage text-[#31552b]">
                 Verified
               </span>
             ) : (
-              <span className="badge bg-amber-50 text-amber-800 ring-1 ring-amber-200">
+              <span className="badge bg-accent-soft text-[#a83c00]">
                 Not verified
               </span>
             )}
           </div>
-          <p className="mt-3 text-xs text-brand-500">
+          <p className="mt-4 text-xs leading-5 text-brand-500">
             {user.email_verified_at
               ? `Since ${formatDateTime(user.email_verified_at)}`
               : 'Check your inbox for the verification code.'}
           </p>
         </div>
-        <div className="card p-4 text-sm">
-          <p className="text-xs uppercase tracking-wide text-brand-500">Account status</p>
-          <div className="mt-1">
+        <div className="card p-5 text-sm">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-brand-500">
+            Account status
+          </p>
+          <div className="mt-2">
             <StatusBadge status={user.account_status} />
           </div>
           {user.role === 'technician' && user.approval_status ? (
             <>
-              <p className="mt-3 text-xs uppercase tracking-wide text-brand-500">Approval</p>
-              <div className="mt-1">
+              <p className="mt-4 text-[11px] font-semibold uppercase tracking-[0.12em] text-brand-500">
+                Approval
+              </p>
+              <div className="mt-2">
                 <StatusBadge status={user.approval_status} />
               </div>
             </>

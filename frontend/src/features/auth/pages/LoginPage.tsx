@@ -106,9 +106,9 @@ export function LoginPage() {
       </form>
 
       {showResend ? (
-        <div className="mt-6 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm">
-          <p className="font-semibold text-amber-900">Your email is not verified yet</p>
-          <p className="mt-1 text-amber-800">
+        <div className="mt-6 rounded-2xl border border-[#efcba7] bg-peach p-4 text-sm text-[#6b3a10]">
+          <p className="font-semibold text-[#6b3a10]">Your email is not verified yet</p>
+          <p className="mt-1 text-[#6b3a10]">
             We can send a fresh 6-digit code to <span className="font-medium">{email || 'your address'}</span>.
           </p>
           <ResendButton
@@ -127,14 +127,14 @@ export function LoginPage() {
         </div>
       ) : null}
 
-      <div className="mt-6 rounded-lg border border-brand-100 bg-brand-50 p-4">
+      <div className="mt-6 rounded-2xl border border-line bg-brand-100/60 p-4">
         <p className="text-xs font-semibold uppercase tracking-wide text-brand-700">Demo accounts</p>
         <div className="mt-2 grid gap-2">
           {DEMO_ACCOUNTS.map((account) => (
             <button
               key={account.email}
               type="button"
-              className="flex items-center justify-between rounded-md bg-white px-3 py-2 text-left text-xs text-brand-800 ring-1 ring-brand-100 transition hover:bg-brand-100"
+              className="flex items-center justify-between rounded-xl bg-white px-3 py-2 text-left text-xs text-brand-800 ring-1 ring-line transition hover:bg-brand-100"
               onClick={() => {
                 setEmail(account.email)
                 setPassword(account.password)

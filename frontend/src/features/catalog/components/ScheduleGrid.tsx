@@ -28,18 +28,18 @@ export function ScheduleGrid({ schedule }: { schedule: ScheduleEntry[] }) {
         <tbody>
           {WEEKDAYS.map((day) => (
             <tr key={day.value}>
-              <td className="border-t border-brand-100 px-2 py-2 font-medium text-brand-800">
+              <td className="border-t border-line px-2 py-2 font-medium text-brand-800">
                 {day.long}
               </td>
               {slots.map((slot) => {
                 const available = isAvailable(day.value, slot)
                 return (
-                  <td key={slot} className="border-t border-brand-100 px-2 py-2">
+                  <td key={slot} className="border-t border-line px-2 py-2">
                     <span
                       className={
                         available
-                          ? 'badge bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200'
-                          : 'badge bg-slate-50 text-slate-400 ring-1 ring-slate-200'
+                          ? 'badge bg-sage text-[#31552b]'
+                          : 'badge bg-brand-100 text-brand-400'
                       }
                       title={SLOT_LABELS[slot]}
                     >

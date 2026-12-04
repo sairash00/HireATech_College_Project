@@ -84,9 +84,10 @@ export function TechnicianSchedulePage() {
   const availableCount = Object.values(grid).filter(Boolean).length
 
   return (
-    <div className="mx-auto w-full max-w-4xl px-4 py-8">
-      <h1 className="text-3xl font-extrabold">Weekly schedule</h1>
-      <p className="mt-1 text-sm text-brand-600">
+    <div className="page max-w-4xl">
+      <p className="eyebrow">Technician</p>
+      <h1 className="page-heading mt-2">Weekly schedule</h1>
+      <p className="mt-3 max-w-2xl text-sm leading-6 text-muted">
         Tick the slots you work. A customer can only book a slot that is ticked, and
         changing the grid does not touch the bookings you already have.
       </p>

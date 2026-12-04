@@ -89,9 +89,10 @@ export function AdminTechniciansPage() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-6xl px-4 py-8">
-      <h1 className="text-3xl font-extrabold">Technicians</h1>
-      <p className="mt-1 text-sm text-brand-600">
+    <div className="page">
+      <p className="eyebrow">Admin</p>
+      <h1 className="page-heading mt-2">Technicians</h1>
+      <p className="mt-3 max-w-2xl text-sm leading-6 text-muted">
         Only approved technicians with an active account appear in the public search and can
         accept bookings.
       </p>
@@ -195,19 +196,21 @@ export function AdminTechniciansPage() {
                     </p>
                   ) : null}
 
-                  <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-brand-100 pt-3">
-                    {DECISIONS.map((decision) => (
+                  <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-line pt-3">
+                    {DECISIONS.filter(
+                      (decision) => decision !== technician.approval_status,
+                    ).map((decision) => (
                       <button
                         key={decision}
                         type="button"
                         className={
                           decision === 'approved'
-                            ? 'btn-primary px-3 py-1.5 text-xs'
+                            ? 'btn-primary min-h-9 px-3.5 py-1.5 text-xs'
                             : decision === 'rejected'
-                              ? 'btn-danger px-3 py-1.5 text-xs'
-                              : 'btn-secondary px-3 py-1.5 text-xs'
+                              ? 'btn min-h-9 border border-line bg-white px-3.5 py-1.5 text-xs text-red-600 hover:bg-red-50'
+                              : 'btn-secondary min-h-9 px-3.5 py-1.5 text-xs'
                         }
-                        disabled={busyId === technician.technician_id || technician.approval_status === decision}
+                        disabled={busyId === technician.technician_id}
                         onClick={() => void decide(technician, decision)}
                       >
                         {decision === 'approved'

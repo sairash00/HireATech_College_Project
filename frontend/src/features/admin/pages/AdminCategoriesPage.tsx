@@ -89,9 +89,10 @@ export function AdminCategoriesPage() {
   if (loading) return <Spinner label="Loading the categories…" />
 
   return (
-    <div className="mx-auto w-full max-w-4xl px-4 py-8">
-      <h1 className="text-3xl font-extrabold">Categories</h1>
-      <p className="mt-1 text-sm text-brand-600">
+    <div className="page max-w-4xl">
+      <p className="eyebrow">Admin</p>
+      <h1 className="page-heading mt-2">Categories</h1>
+      <p className="mt-3 max-w-2xl text-sm leading-6 text-muted">
         The top level of the catalog. Deactivating a category also deactivates its services;
         nothing is ever hard-deleted, so old bookings stay valid.
       </p>
@@ -107,36 +108,38 @@ export function AdminCategoriesPage() {
         </div>
       ) : null}
 
-      <form onSubmit={create} className="card mt-6 space-y-3 p-5">
-        <h2 className="font-bold text-brand-900">Create a category</h2>
-        <div>
-          <label className="label" htmlFor="category_name">
-            Name
-          </label>
-          <input
-            id="category_name"
-            className="input"
-            value={name}
-            maxLength={100}
-            onChange={(event) => setName(event.target.value)}
-          />
+      <form onSubmit={create} className="card mt-6 p-5">
+        <h2 className="text-lg font-bold">Create a category</h2>
+        <div className="mt-4 grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)_auto] sm:items-end">
+          <div>
+            <label className="label" htmlFor="category_name">
+              Name
+            </label>
+            <input
+              id="category_name"
+              className="input"
+              value={name}
+              maxLength={100}
+              onChange={(event) => setName(event.target.value)}
+            />
+          </div>
+          <div>
+            <label className="label" htmlFor="category_description">
+              Description (optional)
+            </label>
+            <input
+              id="category_description"
+              className="input"
+              value={description}
+              maxLength={2000}
+              onChange={(event) => setDescription(event.target.value)}
+            />
+          </div>
+          <button type="submit" className="btn-primary" disabled={creating}>
+            {creating ? <InlineSpinner /> : null}
+            {creating ? 'Creating…' : 'Create category'}
+          </button>
         </div>
-        <div>
-          <label className="label" htmlFor="category_description">
-            Description (optional)
-          </label>
-          <input
-            id="category_description"
-            className="input"
-            value={description}
-            maxLength={2000}
-            onChange={(event) => setDescription(event.target.value)}
-          />
-        </div>
-        <button type="submit" className="btn-primary" disabled={creating}>
-          {creating ? <InlineSpinner /> : null}
-          {creating ? 'Creating…' : 'Create category'}
-        </button>
       </form>
 
       <section className="mt-8">
@@ -211,7 +214,11 @@ function CategoryRow({
         <div className="flex gap-2">
           <button
             type="button"
-            className="btn-primary px-3 py-1.5 text-xs"
+            className={
+              dirty
+                ? 'btn-primary min-h-9 px-3.5 py-1.5 text-xs'
+                : 'btn-secondary min-h-9 px-3.5 py-1.5 text-xs'
+            }
             disabled={!dirty || name.trim().length < 2}
             onClick={() => onSave({ category_name: name.trim(), description: description.trim() })}
           >
@@ -220,7 +227,7 @@ function CategoryRow({
           {category.is_active ? (
             <button
               type="button"
-              className="btn-secondary px-3 py-1.5 text-xs"
+              className="btn-secondary min-h-9 px-3.5 py-1.5 text-xs"
               onClick={onDeactivate}
             >
               Deactivate
@@ -228,7 +235,7 @@ function CategoryRow({
           ) : (
             <button
               type="button"
-              className="btn-secondary px-3 py-1.5 text-xs"
+              className="btn-secondary min-h-9 px-3.5 py-1.5 text-xs"
               onClick={() => onSave({ is_active: true })}
             >
               Reactivate

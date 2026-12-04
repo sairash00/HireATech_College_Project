@@ -20,7 +20,7 @@ export function RatingInput({
           role="radio"
           aria-checked={value === position}
           aria-label={`${position} star${position === 1 ? '' : 's'}`}
-          className="p-1 text-accent-500 transition hover:scale-110"
+          className="p-1 text-accent transition hover:scale-110"
           onMouseEnter={() => setHovered(position)}
           onMouseLeave={() => setHovered(null)}
           onClick={() => onChange(position)}

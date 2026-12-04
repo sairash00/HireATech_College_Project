@@ -1862,3 +1862,57 @@ Every backend route now has a frontend consumer:
 
 No functional module is left. The only remaining work is the visual design
 pass.
+
+## 29. 2026-12-03 — Visual design pass
+
+The frontend now uses one warm, product-style design system instead of the
+original blue template. Functionality and routes are unchanged.
+
+### Theme
+
+`src/index.css` defines the tokens in Tailwind's `@theme` block:
+
+| Token | Value | Use |
+|---|---|---|
+| `background` | `#FCF8F4` | page background (mapped to `brand-50`) |
+| `surface` | `#FFFFFF` | cards, inputs |
+| `surface-alt` | `#EFE8E3` | quiet sections (mapped to `brand-100`) |
+| `ink` | `#0B0B0B` | headings, primary text, dark panels |
+| `muted` | `#5E5A57` | body and secondary text |
+| `border` | `#E8E1DB` | 1px hairlines |
+| `accent` | `#FF5A0A` | the single CTA / highlight colour |
+| pastels | peach `#FBDDBF`, sky `#C9E4EA`, sage `#D5E6CF` | icon chips and sparing tints |
+
+The old `brand-*` scale was remapped onto these warm neutrals, so existing
+screens inherit the palette without a per-class rewrite. Typography is
+**Inter Tight** for headings (700–800, tight tracking) and **Inter** for body,
+loaded from Google Fonts in `index.html`.
+
+Shared primitives live in `src/index.css` (`.card`, `.btn-primary`,
+`.btn-secondary`, `.input`, `.page`, `.page-heading`, `.eyebrow`, `.badge`) and
+`src/components/ui/` (`StatCard` was added for dashboard metrics).
+
+### What was polished
+
+- Public: home hero with photo card + category tiles, browse search/filter
+  layout, service catalog, technician profile (photo, CTA, price table,
+  availability), auth shell with a dark photo panel.
+- Customer: bookings list, booking form, detail and review states.
+- Technician: workbench dashboard with stat cards, jobs, services, schedule,
+  profile; approval notice retained.
+- Admin: overview with stat cards and quiet breakdown bars, users table,
+  approvals, categories, services, bookings.
+- Shell: sticky header (active pill nav, mobile menu), dark multi-column
+  footer that is now auth/role aware.
+- Details: orange `accent-color` on checkboxes, warm status badges, one accent
+  CTA per screen, focus rings, reduced-motion support.
+
+### Verified
+
+- `npm run typecheck` and `npm run build` pass.
+- Screenshotted public, auth, customer, technician and admin screens at
+  1440px and the public screens at 390px.
+- Role nav now uses `end` on dashboard links, so `/admin` and `/technician`
+  no longer stay highlighted on their child routes.
+- No functional code paths were changed; only markup/classes.
+

@@ -83,7 +83,7 @@ export function TechnicianProfilePage() {
 
   if (error || !technician) {
     return (
-      <div className="mx-auto w-full max-w-3xl px-4 py-12">
+      <div className="page max-w-3xl">
         <Alert tone="error">{error ?? 'Technician not found'}</Alert>
         <Link to="/browse" className="btn-primary mt-6">
           Back to the technician list
@@ -93,50 +93,77 @@ export function TechnicianProfilePage() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-5xl px-4 py-8">
-      <Link to="/browse" className="text-sm font-medium text-brand-600 hover:underline">
+    <div className="page">
+      <Link
+        to="/browse"
+        className="inline-flex items-center gap-1.5 text-sm font-semibold text-brand-500 transition hover:text-ink"
+      >
         ← All technicians
       </Link>
 
-      <div className="card mt-4 p-6">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <h1 className="text-3xl font-extrabold">{technician.full_name}</h1>
-            <p className="mt-1 text-sm text-brand-500">{technician.area_name ?? 'Area not set'}</p>
-            <div className="mt-3 flex flex-wrap items-center gap-2">
-              <StatusBadge status={technician.approval_status} />
-              {technician.categories.map((category) => (
-                <span
-                  key={category.category_id}
-                  className="badge bg-brand-50 text-brand-700 ring-1 ring-brand-200"
-                >
-                  {category.category_name}
-                </span>
-              ))}
-            </div>
-          </div>
+      <section className="mt-4 grid gap-5 lg:grid-cols-[340px_1fr]">
+        <div className="relative aspect-[4/5] overflow-hidden rounded-[24px] bg-brand-100">
+          <img
+            src={[
+              'https://images.unsplash.com/photo-1621905251189-08b45d6a269e?auto=format&fit=crop&w=900&q=80',
+              'https://images.unsplash.com/photo-1581578731548-c64695cc6952?auto=format&fit=crop&w=900&q=80',
+              'https://images.unsplash.com/photo-1503387762-592deb58ef4e?auto=format&fit=crop&w=900&q=80',
+              'https://images.unsplash.com/photo-1607472586893-edb57bdc0e39?auto=format&fit=crop&w=900&q=80',
+            ][(technician.technician_id - 1) % 4]}
+            alt={`${technician.full_name}, home-service technician`}
+            className="h-full w-full object-cover"
+          />
+          <span className="absolute left-3 top-3">
+            <StatusBadge status={technician.approval_status} />
+          </span>
+        </div>
 
-          <div className="text-right">
+        <div className="card flex flex-col p-6 sm:p-8">
+          <p className="eyebrow">Approved technician</p>
+          <h1 className="mt-2 text-4xl leading-none sm:text-5xl">{technician.full_name}</h1>
+          <p className="mt-3 text-sm text-brand-500">{technician.area_name ?? 'Area not set'}</p>
+
+          <div className="mt-5 flex flex-wrap items-center gap-x-6 gap-y-2">
             <RatingStars rating={technician.average_rating} reviewCount={technician.review_count} />
-            <p className="mt-2 text-sm text-brand-600">
+            <p className="text-sm text-muted">
               Visit charge{' '}
-              <span className="font-semibold text-brand-900">
+              <span className="font-bold text-ink">
                 {formatMoney(technician.visit_charge)}
               </span>
             </p>
           </div>
+
+          <div className="mt-5 flex flex-wrap gap-2">
+            {technician.categories.map((category) => (
+              <span key={category.category_id} className="badge bg-brand-100 text-brand-700">
+                {category.category_name}
+              </span>
+            ))}
+          </div>
+
+          {technician.bio ? (
+            <p className="mt-5 border-t border-line pt-5 text-sm leading-7 text-muted">
+              {technician.bio}
+            </p>
+          ) : null}
+
+          <div className="mt-auto flex flex-wrap items-center gap-3 border-t border-line pt-5">
+            <Link
+              to={`/book/new?technician_id=${technician.technician_id}`}
+              className="btn-primary"
+            >
+              Book this technician
+            </Link>
+            <p className="max-w-[26ch] text-xs leading-5 text-brand-500">
+              Pick a service and a free time slot on the next screen.
+            </p>
+          </div>
         </div>
+      </section>
 
-        {technician.bio ? (
-          <p className="mt-4 border-t border-brand-100 pt-4 text-sm leading-relaxed text-brand-700">
-            {technician.bio}
-          </p>
-        ) : null}
-      </div>
-
-      <section className="mt-6">
-        <h2 className="text-xl font-bold">Services and prices</h2>
-        <p className="mt-1 text-sm text-brand-600">
+      <section className="mt-10">
+        <h2 className="text-2xl font-bold">Services and prices</h2>
+        <p className="mt-1.5 text-sm text-muted">
           The estimate for a booking is the service price plus the visit charge.
         </p>
 
@@ -148,28 +175,28 @@ export function TechnicianProfilePage() {
           <div className="card mt-3 overflow-x-auto">
             <table className="w-full min-w-[480px] text-sm">
               <thead>
-                <tr className="border-b border-brand-100 text-left">
-                  <th className="px-4 py-3 font-semibold text-brand-700">Service</th>
-                  <th className="px-4 py-3 font-semibold text-brand-700">Category</th>
-                  <th className="px-4 py-3 text-right font-semibold text-brand-700">Price</th>
-                  <th className="px-4 py-3 text-right font-semibold text-brand-700">Estimate</th>
-                  <th className="px-4 py-3" />
+                <tr className="border-b border-line text-left">
+                  <th className="px-5 py-3 text-[11px] font-semibold uppercase tracking-[0.1em] text-brand-500">Service</th>
+                  <th className="px-5 py-3 text-[11px] font-semibold uppercase tracking-[0.1em] text-brand-500">Category</th>
+                  <th className="px-5 py-3 text-right text-[11px] font-semibold uppercase tracking-[0.1em] text-brand-500">Price</th>
+                  <th className="px-5 py-3 text-right text-[11px] font-semibold uppercase tracking-[0.1em] text-brand-500">Estimate</th>
+                  <th className="px-5 py-3" />
                 </tr>
               </thead>
               <tbody>
                 {technician.services.map((service) => (
-                  <tr key={service.technician_service_id} className="border-b border-brand-50 last:border-0">
-                    <td className="px-4 py-3 font-medium text-brand-900">{service.service_name}</td>
-                    <td className="px-4 py-3 text-brand-600">{service.category_name}</td>
-                    <td className="px-4 py-3 text-right text-brand-800">
+                  <tr key={service.technician_service_id} className="border-b border-line/70 last:border-0">
+                    <td className="px-5 py-3.5 font-semibold text-ink">{service.service_name}</td>
+                    <td className="px-5 py-3.5 text-brand-500">{service.category_name}</td>
+                    <td className="px-5 py-3.5 text-right text-brand-700">
                       {formatMoney(service.price)}
                     </td>
-                    <td className="px-4 py-3 text-right text-brand-800">
+                    <td className="px-5 py-3.5 text-right font-semibold text-ink">
                       {formatMoney(
                         Number(service.price) + Number(technician.visit_charge ?? 0),
                       )}
                     </td>
-                    <td className="px-4 py-3 text-right">
+                    <td className="px-5 py-3.5 text-right">
                       <BookButton
                         technicianServiceId={service.technician_service_id}
                         technicianId={technician.technician_id}
@@ -183,18 +210,18 @@ export function TechnicianProfilePage() {
         )}
       </section>
 
-      <section className="mt-6">
-        <h2 className="text-xl font-bold">Weekly availability</h2>
-        <p className="mt-1 text-sm text-brand-600">
+      <section className="mt-10">
+        <h2 className="text-2xl font-bold">Weekly availability</h2>
+        <p className="mt-1.5 text-sm text-muted">
           A booking can only be made for an available day and time slot.
         </p>
-        <div className="card mt-3 p-4">
+        <div className="card mt-3 p-4 sm:p-5">
           <ScheduleGrid schedule={technician.schedule} />
         </div>
       </section>
 
-      <section className="mt-6">
-        <h2 className="text-xl font-bold">Reviews</h2>
+      <section className="mt-10">
+        <h2 className="text-2xl font-bold">Reviews</h2>
         {reviewsLoading ? (
           <Spinner label="Loading reviews…" />
         ) : !reviews || reviews.items.length === 0 ? (
@@ -236,7 +263,7 @@ function BookButton({
     return (
       <Link
         to="/login"
-        className="btn-secondary px-3 py-1.5 text-xs"
+        className="btn-secondary min-h-9 px-4 py-1.5 text-xs"
         title="Sign in to book this service"
       >
         Sign in to book
@@ -255,7 +282,7 @@ function BookButton({
   return (
     <Link
       to={`/book/new?technician_id=${technicianId}&technician_service_id=${technicianServiceId}`}
-      className="btn-primary px-3 py-1.5 text-xs"
+      className="btn-primary min-h-9 px-4 py-1.5 text-xs"
     >
       Book
     </Link>

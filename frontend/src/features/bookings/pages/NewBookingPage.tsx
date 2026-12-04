@@ -141,7 +141,7 @@ export function NewBookingPage() {
 
   if (loadError || !technician) {
     return (
-      <div className="mx-auto w-full max-w-3xl px-4 py-12">
+      <div className="page max-w-3xl">
         <Alert tone="error">{loadError ?? 'Technician not found'}</Alert>
         <Link to="/browse" className="btn-primary mt-6">
           Back to the technician list
@@ -151,16 +151,16 @@ export function NewBookingPage() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-4xl px-4 py-8">
+    <div className="page max-w-4xl">
       <Link
         to={`/technicians/${technician.technician_id}`}
-        className="text-sm font-medium text-brand-600 hover:underline"
+        className="text-sm font-semibold text-brand-500 transition hover:text-ink"
       >
         ← {technician.full_name}
       </Link>
 
-      <h1 className="mt-3 text-3xl font-extrabold">Book a service</h1>
-      <p className="mt-1 text-sm text-brand-600">
+      <h1 className="page-heading mt-3">Book a service</h1>
+      <p className="mt-3 max-w-xl text-sm leading-6 text-muted">
         Your request stays pending until {technician.full_name} accepts it. The slot is held
         until then.
       </p>
@@ -246,7 +246,7 @@ export function NewBookingPage() {
             {!date ? (
               <p className="text-xs text-brand-500">Pick a date to see the available slots.</p>
             ) : availableSlots.length === 0 ? (
-              <p className="rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-800">
+              <p className="rounded-2xl bg-accent-soft px-3.5 py-2.5 text-xs leading-5 text-[#8a3608]">
                 {technician.full_name} does not work on that day. Please choose another date.
               </p>
             ) : (
@@ -313,19 +313,19 @@ export function NewBookingPage() {
               <span>Visit charge</span>
               <span>{formatMoney(technician.visit_charge)}</span>
             </div>
-            <div className="flex justify-between border-t border-brand-100 pt-2 text-base font-bold text-brand-900">
+            <div className="flex justify-between border-t border-line pt-2 text-base font-bold text-brand-900">
               <span>Total</span>
               <span>{estimate !== null ? formatMoney(estimate) : '—'}</span>
             </div>
           </div>
 
           {date && slot ? (
-            <p className="rounded-md bg-brand-50 px-3 py-2 text-xs text-brand-700">
+            <p className="rounded-2xl bg-brand-100/70 px-3.5 py-2.5 text-xs leading-5 text-brand-700">
               {formatDate(date)} · {SLOT_LABELS[slot]}
             </p>
           ) : null}
 
-          <p className="border-t border-brand-100 pt-3 text-xs text-brand-500">
+          <p className="border-t border-line pt-3 text-xs text-brand-500">
             Payment is made directly to the technician after the job — HireATech does not
             take a commission in this prototype.
           </p>

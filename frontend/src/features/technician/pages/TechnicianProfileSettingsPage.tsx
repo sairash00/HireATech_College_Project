@@ -98,9 +98,10 @@ export function TechnicianProfileSettingsPage() {
   if (loading) return <Spinner label="Loading your profile…" />
 
   return (
-    <div className="mx-auto w-full max-w-3xl px-4 py-8">
-      <h1 className="text-3xl font-extrabold">My profile</h1>
-      <p className="mt-1 text-sm text-brand-600">
+    <div className="page max-w-3xl">
+      <p className="eyebrow">Technician</p>
+      <h1 className="page-heading mt-2">My profile</h1>
+      <p className="mt-3 max-w-2xl text-sm leading-6 text-muted">
         This is what the customers see on your public page.
       </p>
 
@@ -119,7 +120,7 @@ export function TechnicianProfileSettingsPage() {
 
       {profile ? (
         <section className="card mt-6 p-5">
-          <h2 className="font-bold text-brand-900">Account</h2>
+          <h2 className="text-lg font-bold">Account</h2>
           <dl className="mt-3 grid grid-cols-1 gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
             <div>
               <dt className="text-xs uppercase tracking-wide text-brand-400">Name</dt>
@@ -161,7 +162,7 @@ export function TechnicianProfileSettingsPage() {
       ) : null}
 
       <form onSubmit={saveProfile} className="card mt-6 space-y-4 p-5">
-        <h2 className="font-bold text-brand-900">Public details</h2>
+        <h2 className="text-lg font-bold">Public details</h2>
 
         <div>
           <label className="label" htmlFor="bio">
@@ -205,7 +206,7 @@ export function TechnicianProfileSettingsPage() {
       </form>
 
       <section className="card mt-6 p-5">
-        <h2 className="font-bold text-brand-900">Categories</h2>
+        <h2 className="text-lg font-bold">Categories</h2>
         <p className="mt-1 text-sm text-brand-500">
           Pick up to {MAX_CATEGORIES} categories. You can only offer the services inside
           them, and changing this deactivates the offerings outside the new selection.
@@ -220,10 +221,10 @@ export function TechnicianProfileSettingsPage() {
                 key={category.category_id}
                 className={
                   checked
-                    ? 'flex items-center gap-2 rounded-lg border border-brand-400 bg-brand-50 px-3 py-2 text-sm'
+                    ? 'flex items-center gap-2 rounded-xl border border-ink bg-brand-100 px-3 py-2 text-sm'
                     : full
-                      ? 'flex items-center gap-2 rounded-lg border border-brand-100 px-3 py-2 text-sm opacity-50'
-                      : 'flex items-center gap-2 rounded-lg border border-brand-200 px-3 py-2 text-sm'
+                      ? 'flex items-center gap-2 rounded-xl border border-line px-3 py-2 text-sm opacity-50'
+                      : 'flex items-center gap-2 rounded-xl border border-line px-3 py-2 text-sm'
                 }
               >
                 <input

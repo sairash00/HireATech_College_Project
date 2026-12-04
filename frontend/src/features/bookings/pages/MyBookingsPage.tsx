@@ -70,11 +70,12 @@ export function MyBookingsPage() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-5xl px-4 py-8">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="page">
+      <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-3xl font-extrabold">My bookings</h1>
-          <p className="mt-1 text-sm text-brand-600">
+          <p className="eyebrow">Customer</p>
+          <h1 className="page-heading mt-2">My bookings</h1>
+          <p className="mt-3 max-w-xl text-sm leading-6 text-muted">
             Track your requests, cancel the ones you no longer need and review completed
             work.
           </p>
@@ -92,8 +93,8 @@ export function MyBookingsPage() {
             onClick={() => setStatusFilter(filter.value)}
             className={
               status === filter.value
-                ? 'btn-primary px-3 py-1.5 text-xs'
-                : 'btn-secondary px-3 py-1.5 text-xs'
+                ? 'btn min-h-9 bg-ink px-3.5 py-1.5 text-xs text-white'
+                : 'btn-secondary min-h-9 px-3.5 py-1.5 text-xs'
             }
           >
             {filter.label}
@@ -120,7 +121,7 @@ export function MyBookingsPage() {
                   Show all bookings
                 </button>
               ) : (
-                <Link to="/browse" className="btn-primary">
+                <Link to="/browse" className="btn-secondary">
                   Find a technician
                 </Link>
               )

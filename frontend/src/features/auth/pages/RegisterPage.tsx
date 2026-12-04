@@ -93,7 +93,7 @@ export function RegisterPage() {
         </>
       }
     >
-      <div className="mb-5 grid grid-cols-2 gap-1 rounded-lg bg-brand-50 p-1">
+      <div className="mb-5 grid grid-cols-2 gap-1 rounded-full bg-brand-100 p-1">
         {(['customer', 'technician'] as Role[]).map((option) => (
           <button
             key={option}
@@ -101,8 +101,8 @@ export function RegisterPage() {
             onClick={() => setRole(option)}
             className={
               role === option
-                ? 'rounded-md bg-white px-3 py-2 text-sm font-semibold text-brand-800 shadow-sm'
-                : 'rounded-md px-3 py-2 text-sm font-medium text-brand-600 hover:text-brand-800'
+                ? 'rounded-full bg-ink px-3 py-2 text-sm font-semibold text-white shadow-sm'
+                : 'rounded-full px-3 py-2 text-sm font-medium text-brand-600 hover:text-ink'
             }
           >
             {option === 'customer' ? 'I need a service' : 'I am a technician'}

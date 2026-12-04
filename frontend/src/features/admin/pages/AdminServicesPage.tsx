@@ -122,9 +122,10 @@ export function AdminServicesPage() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-5xl px-4 py-8">
-      <h1 className="text-3xl font-extrabold">Services</h1>
-      <p className="mt-1 text-sm text-brand-600">
+    <div className="page max-w-5xl">
+      <p className="eyebrow">Admin</p>
+      <h1 className="page-heading mt-2">Services</h1>
+      <p className="mt-3 max-w-2xl text-sm leading-6 text-muted">
         The predefined services. Technicians pick from this list and set their own price; a
         service is deactivated rather than deleted so old bookings keep their reference.
       </p>
@@ -141,7 +142,7 @@ export function AdminServicesPage() {
       ) : null}
 
       <form onSubmit={create} className="card mt-6 space-y-3 p-5">
-        <h2 className="font-bold text-brand-900">Create a service</h2>
+        <h2 className="text-lg font-bold">Create a service</h2>
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
             <label className="label" htmlFor="service_category">
@@ -312,7 +313,11 @@ function ServiceRow({
         <div className="flex gap-2">
           <button
             type="button"
-            className="btn-primary px-3 py-1.5 text-xs"
+            className={
+              dirty
+                ? 'btn-primary min-h-9 px-3.5 py-1.5 text-xs'
+                : 'btn-secondary min-h-9 px-3.5 py-1.5 text-xs'
+            }
             disabled={!dirty || name.trim().length < 2}
             onClick={() =>
               onSave({
@@ -327,7 +332,7 @@ function ServiceRow({
           {service.is_active ? (
             <button
               type="button"
-              className="btn-secondary px-3 py-1.5 text-xs"
+              className="btn-secondary min-h-9 px-3.5 py-1.5 text-xs"
               onClick={onDeactivate}
             >
               Deactivate
@@ -335,7 +340,7 @@ function ServiceRow({
           ) : (
             <button
               type="button"
-              className="btn-secondary px-3 py-1.5 text-xs"
+              className="btn-secondary min-h-9 px-3.5 py-1.5 text-xs"
               onClick={() => onSave({ is_active: true })}
             >
               Reactivate

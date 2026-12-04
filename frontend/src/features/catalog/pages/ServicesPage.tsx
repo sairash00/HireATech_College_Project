@@ -1,3 +1,4 @@
+import { ArrowUpRight } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Alert } from '../../../components/ui/Alert'
@@ -88,9 +89,9 @@ export function ServicesPage() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-6xl px-4 py-8">
-      <h1 className="text-3xl font-extrabold">Services we cover</h1>
-      <p className="mt-1 text-sm text-brand-600">
+    <div className="page">
+      <h1 className="page-heading">Services we cover</h1>
+      <p className="mt-3 max-w-2xl text-sm leading-6 text-muted">
         Every service is predefined by the platform. Technicians pick the services they offer
         and set their own price.
       </p>
@@ -102,11 +103,11 @@ export function ServicesPage() {
       ) : null}
 
       <div className="mt-6 grid gap-6 lg:grid-cols-[280px_1fr]">
-        <aside className="card h-fit p-2">
+        <aside className="card h-fit p-2.5 lg:sticky lg:top-24">
           {loading ? (
             <Spinner label="Loading categories…" />
           ) : (
-            <ul>
+            <ul className="space-y-1">
               {categories.map((category) => {
                 const active = selectedId === category.category_id
                 return (
@@ -114,16 +115,16 @@ export function ServicesPage() {
                     <button
                       type="button"
                       onClick={() => select(active ? null : category.category_id)}
-                      className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm transition ${
+                      className={`flex min-h-11 w-full items-center justify-between rounded-full px-4 py-2 text-left text-sm transition ${
                         active
-                          ? 'bg-brand-600 font-semibold text-white'
-                          : 'text-brand-700 hover:bg-brand-50'
+                          ? 'bg-ink font-semibold text-white'
+                          : 'text-brand-700 hover:bg-brand-100'
                       }`}
                     >
                       <span>{category.category_name}</span>
                       <span
                         className={`text-xs ${
-                          active ? 'text-brand-100' : 'text-brand-400'
+                          active ? 'text-white/50' : 'text-brand-400'
                         }`}
                       >
                         {toNumber(category.service_count)}
@@ -148,16 +149,19 @@ export function ServicesPage() {
           ) : (
             <ul className="grid gap-3 sm:grid-cols-2">
               {services.map((service) => (
-                <li key={service.service_id} className="card p-4">
-                  <h2 className="font-semibold text-brand-900">{service.service_name}</h2>
+                <li key={service.service_id} className="card card-hover flex flex-col p-5">
+                  <h2 className="text-lg font-bold tracking-[-0.02em] text-ink">
+                    {service.service_name}
+                  </h2>
                   {service.description ? (
-                    <p className="mt-1 text-sm text-brand-600">{service.description}</p>
+                    <p className="mt-1.5 text-sm leading-6 text-muted">{service.description}</p>
                   ) : null}
                   <Link
                     to={`/browse?category_id=${service.category_id}&service_id=${service.service_id}`}
-                    className="mt-3 inline-block text-sm font-medium text-brand-700 hover:underline"
+                    className="mt-4 inline-flex w-fit items-center gap-1.5 text-sm font-semibold text-ink underline decoration-line decoration-2 underline-offset-4 transition hover:decoration-accent"
                   >
-                    Find technicians for this service →
+                    Find technicians
+                    <ArrowUpRight size={15} strokeWidth={1.8} />
                   </Link>
                 </li>
               ))}

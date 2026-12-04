@@ -10,9 +10,11 @@ export function EmptyState({
   action?: ReactNode
 }) {
   return (
-    <div className="card flex flex-col items-center gap-2 px-6 py-12 text-center">
-      <h3 className="text-base font-semibold text-brand-900">{title}</h3>
-      {description ? <p className="max-w-md text-sm text-brand-600">{description}</p> : null}
+    <div className="card flex flex-col items-center gap-3 px-6 py-16 text-center">
+      <h3 className="text-xl font-bold text-ink">{title}</h3>
+      {description ? (
+        <p className="max-w-md text-sm leading-6 text-muted">{description}</p>
+      ) : null}
       {action ? <div className="mt-3">{action}</div> : null}
     </div>
   )

@@ -49,7 +49,7 @@ export function BookingDetailPage() {
 
   if (error || !booking) {
     return (
-      <div className="mx-auto w-full max-w-3xl px-4 py-12">
+      <div className="page max-w-3xl">
         <Alert tone="error">{error ?? 'Booking not found'}</Alert>
         <Link to="/dashboard" className="btn-primary mt-6">
           Back to my bookings
@@ -62,15 +62,18 @@ export function BookingDetailPage() {
   const canReview = booking.status === 'completed' && !booking.review_id
 
   return (
-    <div className="mx-auto w-full max-w-5xl px-4 py-8">
-      <Link to="/dashboard" className="text-sm font-medium text-brand-600 hover:underline">
+    <div className="page max-w-5xl">
+      <Link
+        to="/dashboard"
+        className="text-sm font-semibold text-brand-500 transition hover:text-ink"
+      >
         ← My bookings
       </Link>
 
       <div className="mt-4 flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-3xl font-extrabold">{booking.service_name}</h1>
-          <p className="mt-1 text-sm text-brand-500">
+          <h1 className="page-heading">{booking.service_name}</h1>
+          <p className="mt-2 text-sm text-brand-500">
             Booking #{booking.booking_id} · {booking.category_name}
           </p>
         </div>
@@ -130,7 +133,7 @@ export function BookingDetailPage() {
             </dl>
 
             {booking.customer_note ? (
-              <div className="mt-4 border-t border-brand-100 pt-4">
+              <div className="mt-4 border-t border-line pt-4">
                 <p className="text-xs uppercase tracking-wide text-brand-400">Your note</p>
                 <p className="mt-1 text-sm text-brand-700">{booking.customer_note}</p>
               </div>
@@ -160,14 +163,14 @@ export function BookingDetailPage() {
                 ) : null}
               </div>
             ) : (
-              <p className="mt-3 rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-800">
+              <p className="mt-3 rounded-2xl bg-accent-soft px-3.5 py-2.5 text-xs leading-5 text-[#8a3608]">
                 The technician's phone number and address appear here once the booking is
                 accepted.
               </p>
             )}
 
             {booking.status === 'pending' ? (
-              <p className="mt-4 rounded-md bg-brand-50 px-3 py-2 text-xs text-brand-700">
+              <p className="mt-4 rounded-2xl bg-brand-100/70 px-3.5 py-2.5 text-xs leading-5 text-brand-700">
                 The technician must answer by{' '}
                 <span className="font-semibold">{formatDateTime(booking.expires_at)}</span>.
                 After that the request expires and the slot is released.
@@ -328,9 +331,9 @@ function ReviewCard({
   }
 
   return (
-    <section className="card border-amber-200 p-5">
-      <h2 className="font-bold text-brand-900">Rate this job</h2>
-      <p className="mt-1 text-xs text-brand-500">
+    <section className="card border-[#efcba7] bg-peach/30 p-5">
+      <h2 className="text-lg font-bold">Rate this job</h2>
+      <p className="mt-1.5 text-xs leading-5 text-brand-500">
         The work is completed — leave a rating so other customers know what to expect.
       </p>
 

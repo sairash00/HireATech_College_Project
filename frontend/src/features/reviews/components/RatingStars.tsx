@@ -56,7 +56,7 @@ export function RatingStars({
 
   return (
     <span
-      className={`inline-flex items-center gap-1 text-accent-500 ${
+      className={`inline-flex items-center gap-1 text-accent ${
         size === 'sm' ? 'text-xs' : 'text-sm'
       }`}
     >

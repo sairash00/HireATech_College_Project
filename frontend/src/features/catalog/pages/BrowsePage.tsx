@@ -1,3 +1,4 @@
+import { Search, SlidersHorizontal } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Alert } from '../../../components/ui/Alert'
@@ -129,34 +130,48 @@ export function BrowsePage() {
   const total = result?.total ?? 0
 
   return (
-    <div className="mx-auto w-full max-w-6xl px-4 py-8">
-      <h1 className="text-3xl font-extrabold">Find a technician</h1>
-      <p className="mt-1 text-sm text-brand-600">
+    <div className="page">
+      <h1 className="page-heading">Find a technician</h1>
+      <p className="mt-3 max-w-2xl text-sm leading-6 text-muted">
         Search by service, filter by category, area and price. Typos are fine — the search
         understands aliases and similar-sounding words.
       </p>
 
-      <form onSubmit={handleSearch} className="card mt-6 flex flex-col gap-3 p-4 sm:flex-row">
-        <input
-          className="input flex-1"
-          type="search"
-          name="q"
-          value={term}
-          onChange={(event) => setTerm(event.target.value)}
-          placeholder="Leaking tap, faucet fitting, toilet repair…"
-          aria-label="Search for a service"
-        />
+      <form onSubmit={handleSearch} className="card mt-6 flex flex-col gap-2 p-2.5 sm:flex-row">
+        <div className="relative flex-1">
+          <Search
+            size={18}
+            strokeWidth={1.8}
+            className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-brand-400"
+          />
+          <input
+            className="input border-0 bg-brand-50 pl-11 focus:bg-white"
+            type="search"
+            name="q"
+            value={term}
+            onChange={(event) => setTerm(event.target.value)}
+            placeholder="Leaking tap, faucet fitting, toilet repair…"
+            aria-label="Search for a service"
+          />
+        </div>
         <button type="submit" className="btn-primary">
           Search
         </button>
       </form>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-[260px_1fr]">
-        <aside className="card h-fit space-y-4 p-4">
+        <aside className="card h-fit space-y-5 p-5 lg:sticky lg:top-24">
           <div className="flex items-center justify-between">
-            <h2 className="font-semibold text-brand-900">Filters</h2>
+            <h2 className="inline-flex items-center gap-2 text-sm font-bold text-ink">
+              <SlidersHorizontal size={16} strokeWidth={1.8} />
+              Filters
+            </h2>
             {hasFilters ? (
-              <button type="button" className="text-xs font-medium text-brand-600 hover:underline" onClick={clearFilters}>
+              <button
+                type="button"
+                className="text-xs font-semibold text-brand-500 underline decoration-line decoration-2 underline-offset-4 hover:text-ink hover:decoration-accent"
+                onClick={clearFilters}
+              >
                 Clear all
               </button>
             ) : null}
@@ -279,13 +294,13 @@ export function BrowsePage() {
             />
           ) : (
             <>
-              <p className="mb-4 text-sm text-brand-600">
-                <span className="font-semibold text-brand-900">{total}</span> technician
+              <p className="mb-4 text-sm text-brand-500">
+                <span className="font-semibold text-ink">{total}</span> technician
                 {total === 1 ? '' : 's'} found
                 {q ? (
                   <>
                     {' '}
-                    for “<span className="font-medium text-brand-800">{q}</span>”
+                    for “<span className="font-medium text-ink">{q}</span>”
                   </>
                 ) : null}
               </p>

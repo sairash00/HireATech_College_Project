@@ -106,9 +106,10 @@ export function AdminBookingsPage() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-6xl px-4 py-8">
-      <h1 className="text-3xl font-extrabold">Bookings</h1>
-      <p className="mt-1 text-sm text-brand-600">
+    <div className="page">
+      <p className="eyebrow">Admin</p>
+      <h1 className="page-heading mt-2">Bookings</h1>
+      <p className="mt-3 max-w-2xl text-sm leading-6 text-muted">
         Every booking on the platform. An admin can cancel a pending, accepted or in-progress
         booking with a reason, and the cancellation is recorded in the status history.
       </p>
@@ -121,8 +122,8 @@ export function AdminBookingsPage() {
             onClick={() => updateFilters({ status: filter.value })}
             className={
               status === filter.value
-                ? 'btn-primary px-3 py-1.5 text-xs'
-                : 'btn-secondary px-3 py-1.5 text-xs'
+                ? 'btn min-h-9 bg-ink px-3.5 py-1.5 text-xs text-white'
+                : 'btn-secondary min-h-9 px-3.5 py-1.5 text-xs'
             }
           >
             {filter.label}
@@ -223,7 +224,7 @@ export function AdminBookingsPage() {
                   </dl>
 
                   {booking.cancelled_by ? (
-                    <p className="mt-2 rounded-md bg-slate-50 px-3 py-2 text-xs text-slate-600">
+                    <p className="mt-2 rounded-2xl bg-brand-100 px-3.5 py-2.5 text-xs leading-5 text-brand-600">
                       Closed by {booking.cancelled_by}
                       {booking.cancellation_reason ? ` — ${booking.cancellation_reason}` : null}
                     </p>

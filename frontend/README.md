@@ -59,6 +59,35 @@ features/<module>/
 └── pages/       # the screens
 ```
 
+## Design system
+
+The UI uses one warm, minimal system (Linear / Stripe / Airbnb style) rather
+than a component library.
+
+| Token | Value | Use |
+|---|---|---|
+| page background | `#FCF8F4` | every screen |
+| surface | `#FFFFFF` | cards and inputs |
+| surface-alt | `#EFE8E3` | quiet sections and chips |
+| ink | `#0B0B0B` | headings, primary text, dark panels |
+| muted | `#5E5A57` | body and secondary text |
+| border | `#E8E1DB` | 1px hairlines |
+| accent | `#FF5A0A` | the single CTA / highlighted word per screen |
+| pastels | peach `#FBDDBF`, sky `#C9E4EA`, sage `#D5E6CF` | icon chips only |
+
+- **Type:** Inter Tight (700–800, tight tracking) for headings, Inter for body.
+- **Shape:** 24–28px rounded cards, pill buttons and inputs, hairline borders,
+  no decorative gradients or heavy shadows.
+- **Classes:** `.page`, `.page-heading`, `.eyebrow`, `.card`, `.btn-primary`,
+  `.btn-secondary`, `.btn-ghost`, `.input`, `.label`, `.badge` in
+  `src/index.css`.
+- **Components:** `components/ui/StatCard.tsx` is the dashboard metric card;
+  the rest of `components/ui/` holds alerts, badges, fields, pagination,
+  spinners and empty states.
+- Old `brand-*` utilities are remapped to the warm neutral scale, so new
+  screens should prefer the semantic names (`text-ink`, `text-muted`,
+  `border-line`, `bg-accent`) but either works.
+
 ## Modules
 
 | Module | Status |

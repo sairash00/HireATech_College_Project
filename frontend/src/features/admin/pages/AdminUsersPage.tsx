@@ -104,9 +104,10 @@ export function AdminUsersPage() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-6xl px-4 py-8">
-      <h1 className="text-3xl font-extrabold">Users</h1>
-      <p className="mt-1 text-sm text-brand-600">
+    <div className="page">
+      <p className="eyebrow">Admin</p>
+      <h1 className="page-heading mt-2">Users</h1>
+      <p className="mt-3 max-w-2xl text-sm leading-6 text-muted">
         Every account on the platform. Suspending an account blocks its sign-in.
       </p>
 
@@ -171,30 +172,30 @@ export function AdminUsersPage() {
             <div className="card overflow-x-auto">
               <table className="w-full min-w-[820px] text-sm">
                 <thead>
-                  <tr className="border-b border-brand-100 text-left">
-                    <th className="px-4 py-3 font-semibold text-brand-700">Name</th>
-                    <th className="px-4 py-3 font-semibold text-brand-700">Email</th>
-                    <th className="px-4 py-3 font-semibold text-brand-700">Role</th>
-                    <th className="px-4 py-3 font-semibold text-brand-700">Area</th>
-                    <th className="px-4 py-3 font-semibold text-brand-700">Status</th>
-                    <th className="px-4 py-3 font-semibold text-brand-700">Joined</th>
+                  <tr className="border-b border-line text-left">
+                    <th className="px-5 py-3 text-[11px] font-semibold uppercase tracking-[0.1em] text-brand-500">Name</th>
+                    <th className="px-5 py-3 text-[11px] font-semibold uppercase tracking-[0.1em] text-brand-500">Email</th>
+                    <th className="px-5 py-3 text-[11px] font-semibold uppercase tracking-[0.1em] text-brand-500">Role</th>
+                    <th className="px-5 py-3 text-[11px] font-semibold uppercase tracking-[0.1em] text-brand-500">Area</th>
+                    <th className="px-5 py-3 text-[11px] font-semibold uppercase tracking-[0.1em] text-brand-500">Status</th>
+                    <th className="px-5 py-3 text-[11px] font-semibold uppercase tracking-[0.1em] text-brand-500">Joined</th>
                     <th className="px-4 py-3" />
                   </tr>
                 </thead>
                 <tbody>
                   {result.items.map((user) => (
-                    <tr key={user.user_id} className="border-b border-brand-50 last:border-0">
-                      <td className="px-4 py-3 font-medium text-brand-900">{user.full_name}</td>
-                      <td className="px-4 py-3 text-brand-600">{user.email}</td>
-                      <td className="px-4 py-3 text-brand-600">{titleCase(user.role)}</td>
-                      <td className="px-4 py-3 text-brand-600">{user.area_name ?? '—'}</td>
-                      <td className="px-4 py-3">
+                    <tr key={user.user_id} className="border-b border-line/70 last:border-0">
+                      <td className="px-5 py-3.5 font-semibold text-ink">{user.full_name}</td>
+                      <td className="px-5 py-3.5 text-brand-600">{user.email}</td>
+                      <td className="px-5 py-3.5 text-brand-600">{titleCase(user.role)}</td>
+                      <td className="px-5 py-3.5 text-brand-600">{user.area_name ?? '—'}</td>
+                      <td className="px-5 py-3.5">
                         <StatusBadge status={user.account_status} />
                       </td>
-                      <td className="px-4 py-3 text-xs text-brand-500">
+                      <td className="px-5 py-3.5 text-xs text-brand-500">
                         {formatDateTime(user.created_at)}
                       </td>
-                      <td className="px-4 py-3 text-right">
+                      <td className="px-5 py-3.5 text-right">
                         <select
                           className="input w-36 py-1 text-xs"
                           value={user.account_status}

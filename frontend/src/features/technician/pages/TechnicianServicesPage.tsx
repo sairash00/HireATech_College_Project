@@ -135,9 +135,10 @@ export function TechnicianServicesPage() {
   const addableServices = eligibleServices.filter((service) => !offeredServiceIds.has(service.service_id))
 
   return (
-    <div className="mx-auto w-full max-w-4xl px-4 py-8">
-      <h1 className="text-3xl font-extrabold">Services and prices</h1>
-      <p className="mt-1 text-sm text-brand-600">
+    <div className="page max-w-4xl">
+      <p className="eyebrow">Technician</p>
+      <h1 className="page-heading mt-2">Services and prices</h1>
+      <p className="mt-3 max-w-2xl text-sm leading-6 text-muted">
         The services you offer and what you charge for each of them. The estimate a customer
         sees is this price plus your visit charge.
       </p>
@@ -155,61 +156,67 @@ export function TechnicianServicesPage() {
         </div>
       ) : null}
 
-      <form onSubmit={addService} className="card mt-6 space-y-3 p-5">
-        <h2 className="font-bold text-brand-900">Add a service</h2>
+      <form onSubmit={addService} className="card mt-6 p-5">
+        <h2 className="text-lg font-bold">Add a service</h2>
 
         {categories.length === 0 ? (
-          <p className="text-sm text-brand-500">
+          <p className="mt-3 text-sm text-brand-500">
             Choose at least one category first — the services you can offer come from your
             categories.
           </p>
         ) : (
           <>
-            <div>
-              <label className="label" htmlFor="service_id">
-                Service
-              </label>
-              <select
-                id="service_id"
-                className="input"
-                value={serviceId}
-                onChange={(event) => setServiceId(event.target.value)}
-              >
-                <option value="">Choose a service</option>
-                {addableServices.map((service) => (
-                  <option key={service.service_id} value={service.service_id}>
-                    {service.service_name}
-                  </option>
-                ))}
-              </select>
-              {addableServices.length === 0 ? (
-                <p className="mt-1 text-xs text-brand-400">
-                  You already offer every service of your categories.
-                </p>
-              ) : null}
+            <div className="mt-4 grid gap-3 sm:grid-cols-[minmax(0,1fr)_140px_auto] sm:items-end">
+              <div>
+                <label className="label" htmlFor="service_id">
+                  Service
+                </label>
+                <select
+                  id="service_id"
+                  className="input"
+                  value={serviceId}
+                  onChange={(event) => setServiceId(event.target.value)}
+                >
+                  <option value="">Choose a service</option>
+                  {addableServices.map((service) => (
+                    <option key={service.service_id} value={service.service_id}>
+                      {service.service_name}
+                    </option>
+                  ))}
+                </select>
+                {addableServices.length === 0 ? (
+                  <p className="mt-1 text-xs text-brand-400">
+                    You already offer every service of your categories.
+                  </p>
+                ) : null}
+              </div>
+
+              <div>
+                <label className="label" htmlFor="price">
+                  Price (Rs.)
+                </label>
+                <input
+                  id="price"
+                  className="input"
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  value={price}
+                  onChange={(event) => setPrice(event.target.value)}
+                />
+              </div>
+
+              <button type="submit" className="btn-primary" disabled={adding}>
+                {adding ? <InlineSpinner /> : null}
+                {adding ? 'Adding…' : 'Add service'}
+              </button>
             </div>
 
-            <div>
-              <label className="label" htmlFor="price">
-                Price (Rs.)
-              </label>
-              <input
-                id="price"
-                className="input"
-                type="number"
-                min={0}
-                step="0.01"
-                value={price}
-                onChange={(event) => setPrice(event.target.value)}
-              />
-            </div>
-
-            {formError ? <Alert tone="error">{formError}</Alert> : null}
-
-            <button type="submit" className="btn-primary" disabled={adding}>
-              {adding ? <InlineSpinner /> : null}
-              {adding ? 'Adding…' : 'Add service'}
-            </button>
+            {formError ? (
+              <div className="mt-3">
+                <Alert tone="error">{formError}</Alert>
+              </div>
+            ) : null}
           </>
         )}
       </form>
@@ -255,7 +262,7 @@ export function TechnicianServicesPage() {
                 </div>
                 <button
                   type="button"
-                  className="btn-secondary px-3 py-1.5 text-xs"
+                  className="btn-secondary min-h-9 px-3.5 py-1.5 text-xs"
                   onClick={() => setActive(offering, true)}
                 >
                   Offer again
@@ -311,7 +318,11 @@ function OfferingRow({
         />
         <button
           type="button"
-          className="btn-primary px-3 py-1.5 text-xs"
+          className={
+            dirty
+              ? 'btn-primary min-h-9 px-3.5 py-1.5 text-xs'
+              : 'btn-secondary min-h-9 px-3.5 py-1.5 text-xs'
+          }
           disabled={!dirty || price === '' || Number(price) < 0}
           onClick={() => onSavePrice(price)}
         >
@@ -319,7 +330,7 @@ function OfferingRow({
         </button>
         <button
           type="button"
-          className="btn-secondary px-3 py-1.5 text-xs"
+          className="btn-secondary min-h-9 px-3.5 py-1.5 text-xs"
           onClick={onDeactivate}
         >
           Stop offering

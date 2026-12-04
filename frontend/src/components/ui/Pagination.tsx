@@ -24,7 +24,7 @@ export function Pagination({
       <div className="flex items-center gap-1">
         <button
           type="button"
-          className="btn-secondary px-3 py-1"
+          className="btn-secondary min-h-9 px-3 py-1 text-xs"
           disabled={page <= 1}
           onClick={() => onPageChange(page - 1)}
         >
@@ -48,8 +48,8 @@ export function Pagination({
                   onClick={() => onPageChange(candidate)}
                   className={
                     candidate === page
-                      ? 'btn-primary px-3 py-1'
-                      : 'btn-secondary px-3 py-1'
+                      ? 'btn min-h-9 bg-ink px-3 py-1 text-xs text-white'
+                      : 'btn-secondary min-h-9 px-3 py-1 text-xs'
                   }
                 >
                   {candidate}
@@ -59,7 +59,7 @@ export function Pagination({
           })}
         <button
           type="button"
-          className="btn-secondary px-3 py-1"
+          className="btn-secondary min-h-9 px-3 py-1 text-xs"
           disabled={page >= totalPages}
           onClick={() => onPageChange(page + 1)}
         >
